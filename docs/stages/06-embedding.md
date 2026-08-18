@@ -2,16 +2,24 @@
 
 ## 目标
 
-为 Chunk 批量生成 Embedding，并以一致、可恢复的方式写入 pgvector。
+为 Chunk 批量生成 Embedding，并以一致、可恢复的方式写入 PostgreSQL `real[]`；后续启用 pgvector 时保持 Provider 接口不变。
 
 ## 使用技术
 
-- Vercel AI SDK Provider 或模型供应商官方 SDK
-- TypeScript Provider 抽象
-- PostgreSQL + pgvector
+- LangChain.js `Embeddings` 抽象
+- `@langchain/openai` 或供应商适配器
+- PostgreSQL `real[]`（学习阶段）
+- 后续迁移 PostgreSQL + pgvector
 - Drizzle ORM
 - Pino
 - Vitest
+
+## LangChain Embedding 边界
+
+- 业务层只依赖 LangChain `Embeddings` 的 `embedQuery` 与 `embedDocuments` 语义。
+- 若百炼可通过 OpenAI-compatible Embedding API 稳定调用，则配置 `OpenAIEmbeddings` 的自定义 `baseURL`；否则实现继承 `Embeddings` 的百炼适配器并在内部调用官方 SDK。
+- 批量上限、超时、重试、维度校验和日志由适配器统一处理。
+- 测试使用确定性的 Fake Embeddings，不调用真实收费接口。
 
 ## 开发任务
 

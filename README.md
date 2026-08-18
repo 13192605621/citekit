@@ -7,16 +7,20 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 - Node.js 24
 - pnpm 10
 - Next.js 16（App Router）
+- LangChain.js（`@langchain/core` + `@langchain/openai`）
 - PostgreSQL 17
+- DeepSeek（OpenAI-compatible Chat Model）
+- 阿里云百炼 Embedding
 - Embedding 暂存为 PostgreSQL `real[]`，后续迁移至 pgvector
 
 ## 启动
 
 1. 复制 `.env.example` 为 `.env.local` 并填写本地配置。
 2. 安装依赖：`pnpm install`
-3. 启动开发服务：`pnpm dev`
-4. 打开 `http://localhost:3000`
-5. 健康检查：`http://localhost:3000/api/health`
+3. 执行数据库迁移：`pnpm db:migrate`
+4. 启动开发服务：`pnpm dev`
+5. 打开 `http://localhost:3000`
+6. 健康检查：`http://localhost:3000/api/health`（同时检查 PostgreSQL）
 
 ## 检查命令
 

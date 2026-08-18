@@ -6,12 +6,22 @@
 
 ## 使用技术
 
-- Vercel AI SDK
+- LangChain.js（Runnable、Prompt 与 Output Parser）
+- `@langchain/openai`（DeepSeek OpenAI-compatible 接入）
 - Next.js Streaming
 - React
 - Zod
 - Drizzle ORM
 - Pino
+
+## LangChain 实现约束
+
+- 聊天模型实现统一返回 LangChain `BaseChatModel`，当前使用 `ChatOpenAI` 连接 DeepSeek。
+- 模型配置包括 `model`、`apiKey`、`timeout`、`maxRetries` 和 `configuration.baseURL`；第三方兼容接口不支持流式 usage metadata 时设置 `streamUsage: false`。
+- Prompt 使用 `ChatPromptTemplate` 管理，不在 Route Handler 内拼接大段字符串。
+- Generation Service 对外暴露普通调用与 `AsyncIterable` 流式调用，客户端不直接依赖 LangChain 类型。
+- 结构化输出和引用必须经过 Zod/Output Parser 与服务端候选来源集合双重校验。
+- 普通 RAG 使用 Runnable 管道即可；在阶段 13 之前不引入 LangGraph。
 
 ## 开发任务
 
@@ -19,7 +29,7 @@
 2. 上下文包含文件、章节、页码和原始片段。
 3. 控制总上下文 Token，按相关性截断。
 4. 编写系统提示词：只依据证据、不得编造、证据不足时拒答。
-5. 使用 Vercel AI SDK 实现流式生成。
+5. 使用 LangChain Chat Model 的 `stream()` 实现模型流式生成，并由 Next.js Route Handler 转换为浏览器可消费的响应流。
 6. 设计引用输出协议。
 7. 服务端校验引用 ID 必须属于候选 Chunk。
 8. 文件名、章节、页码由服务端映射，不由模型自由生成。

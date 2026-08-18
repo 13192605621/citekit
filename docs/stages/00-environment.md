@@ -10,7 +10,7 @@
 - pnpm
 - PostgreSQL 17
 - Git
-- Vercel AI SDK 或模型供应商官方 SDK
+- LangChain.js（`@langchain/core` + `@langchain/openai`）
 
 ## 已确认方案（2026-08-17）
 
@@ -19,7 +19,9 @@
 | Node.js | 24.9.0 LTS（由 NVM for Windows 1.2.2 管理） |
 | 包管理器 | pnpm 10.33.0 |
 | Chat Provider / Model | DeepSeek / `deepseek-v4-flash`，默认关闭思考模式 |
-| Chat 接入 | Vercel AI SDK，通过 DeepSeek OpenAI-compatible API |
+| Chat 接入 | LangChain.js `ChatOpenAI`，通过 DeepSeek OpenAI-compatible API；配置自定义 `baseURL` |
+| RAG 编排 | 使用 LangChain Runnable、Prompt Template 和 Output Parser；Route Handler 仅负责 HTTP 与流转换 |
+| Agent 演进 | MVP 阶段不引入 Agent；阶段 13 使用 LangGraph.js，在现有 LangChain RAG Service 上扩展 |
 | Embedding Provider / Model | 阿里云百炼（华北 2 北京）/ `text-embedding-v4` |
 | Embedding Dimensions | 1024，学习阶段存为 `real[]`；启用 pgvector 后迁移为 `vector(1024)` |
 | Embedding 批量上限 | 每次最多 10 条；实现层还需遵守 Token 与速率限制 |
@@ -55,7 +57,7 @@
 2. 确认 Windows 原生 PostgreSQL 服务可连接。
 3. 选择聊天模型供应商与模型。
 4. 选择 Embedding 模型，确认中文能力、维度、批量限制、价格和速率限制。
-5. 确认供应商是否有 Vercel AI SDK Provider；没有时确认 OpenAI-compatible 兼容程度。
+5. 确认供应商能否通过 LangChain.js 官方集成接入；OpenAI-compatible 服务需验证自定义 `baseURL`、流式输出和结构化输出兼容性。
 6. 凭据准备后进行一次聊天模型测试调用。
 7. 凭据准备后进行一次 Embedding 测试调用，记录实际向量维度。
 8. 确定应用端口、数据库端口和上传目录。

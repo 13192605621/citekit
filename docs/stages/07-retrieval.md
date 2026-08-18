@@ -6,8 +6,9 @@
 
 ## 使用技术
 
-- PostgreSQL + pgvector
-- Drizzle ORM + 参数化 SQL
+- PostgreSQL `real[]`（学习阶段）
+- 应用层余弦相似度（学习阶段）
+- 后续迁移 pgvector 参数化 SQL
 - Embedding Provider
 - Next.js + React + shadcn/ui
 - Zod
@@ -16,7 +17,7 @@
 ## 开发任务
 
 1. 使用与建库相同的模型生成 Query Embedding。
-2. 使用参数化 SQL 实现余弦相似度检索。
+2. 学习阶段从 PostgreSQL 读取候选 `real[]` 并在服务端实现余弦相似度排序；启用 pgvector 后替换为参数化 SQL，保持 Retrieval Service 接口不变。
 3. 只检索状态为 `ready` 的文档。
 4. 支持 `topK`、最低相似度和 `documentIds` 过滤。
 5. 将所有用户参数限制在安全范围。

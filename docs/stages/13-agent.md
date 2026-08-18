@@ -6,15 +6,22 @@
 
 ## 使用技术
 
-- Mastra
-- Vercel AI SDK
+- LangGraph.js
+- LangChain.js
 - Zod
 - Pino / Langfuse / OpenTelemetry
 - 现有 Retrieval 与 Generation Service
 
+## LangGraph 演进原则
+
+- LangGraph 只负责 Agent 状态、节点路由、步骤上限和失败恢复。
+- 检索、上下文构建和生成仍调用阶段 7～8 已实现的 LangChain Service，禁止复制一套 RAG。
+- 工具使用 LangChain Tool 接口并通过 Zod 定义输入。
+- 简单知识库问答继续走确定性 Runnable 管道，不经过 Agent Graph。
+
 ## 开发任务
 
-1. 引入 Mastra，并保持现有 RAG Service 可独立调用。
+1. 引入 LangGraph.js，并保持现有 LangChain RAG Service 可独立调用。
 2. 将知识库检索封装为 `searchKnowledgeBase` 工具。
 3. 使用 Zod 定义并校验工具参数。
 4. 增加无副作用的计算器工具。

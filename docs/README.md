@@ -9,13 +9,13 @@
 - TypeScript + Node.js LTS + pnpm
 - Next.js App Router + React
 - Tailwind CSS + shadcn/ui
-- Vercel AI SDK
-- PostgreSQL + pgvector
+- LangChain.js（`@langchain/core` + `@langchain/openai`）
+- PostgreSQL `real[]`（学习阶段）；后续迁移至 pgvector
 - Drizzle ORM + Zod
 - unified + remark；后期增加 unpdf + Mammoth
 - Pino + Vitest；后期增加 Playwright
-- Docker Compose
-- 后期按需增加 Redis + BullMQ、Langfuse/OpenTelemetry、S3/MinIO、Mastra
+- Windows 原生 PostgreSQL；生产阶段再增加容器化部署
+- 后期按需增加 Redis + BullMQ、LangSmith/Langfuse/OpenTelemetry、S3/MinIO、LangGraph.js
 
 ## 总体架构
 
@@ -27,12 +27,33 @@ Browser
        ↓
 Next.js Route Handlers
        ↓
-Document / Retrieval / Generation Service
+Document / Retrieval Service
+       ↓
+LangChain Generation Pipeline
+（Prompt → Chat Model → Output Parser）
        ↓
 Repository（Drizzle）
        ↓
-PostgreSQL + pgvector
+PostgreSQL `real[]`（当前）/ pgvector（后续）
 ```
+
+## LangChain 模块边界
+
+```text
+Route Handler（HTTP、Zod 校验、Response Stream）
+  → Retrieval Service（召回与来源元数据）
+  → Context Builder（证据裁剪与稳定来源 ID）
+  → LangChain Generation Pipeline
+      ChatPromptTemplate
+        → ChatOpenAI（DeepSeek 自定义 baseURL）
+        → Output Parser / 引用协议校验
+```
+
+- `@langchain/core` 提供消息、Prompt、Runnable、Parser 与 Embeddings 抽象。
+- `@langchain/openai` 的 `ChatOpenAI` 连接 DeepSeek OpenAI-compatible API；API Key 和 `baseURL` 仅在服务端配置。
+- Embedding 优先实现 LangChain `Embeddings` 接口；若百炼当前接口与官方集成不完全兼容，则用薄适配器封装官方 SDK，不把供应商类型泄漏到业务层。
+- Next.js 负责 HTTP 和浏览器流协议，LangChain 负责模型调用与 RAG 编排，两者不互相侵入。
+- 阶段 13 再引入 LangGraph.js；MVP 不为了 Agent 提前增加图状态复杂度。
 
 ## 开发原则
 
@@ -50,7 +71,7 @@ PostgreSQL + pgvector
 
 1. [阶段 0：环境检查与方案确认](./stages/00-environment.md)
 2. [阶段 1：初始化 Next.js 工程](./stages/01-nextjs-init.md)
-3. [阶段 2：搭建 PostgreSQL + pgvector](./stages/02-database.md)
+3. [阶段 2：搭建本地 PostgreSQL 数据层（暂不启用 pgvector）](./stages/02-database.md)
 4. [阶段 3：建立测试和日志基础](./stages/03-testing-logging.md)
 5. [阶段 4：文档上传与本地存储](./stages/04-document-upload.md)
 6. [阶段 5：文档解析与结构化分块](./stages/05-parsing-chunking.md)
