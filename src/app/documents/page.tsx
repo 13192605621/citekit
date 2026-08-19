@@ -1,13 +1,28 @@
-export default function DocumentsPage() {
-  return <Placeholder title="文档管理" description="下一阶段将在这里完成上传、解析、分块和处理状态管理。" />;
-}
+import { DocumentsManager } from "@/components/documents/documents-manager";
+import { listDocuments } from "@/server/documents";
 
-function Placeholder({ title, description }: { title: string; description: string }) {
+export const metadata = {
+  title: "文档管理 | CiteKit",
+  description: "上传和管理本地知识库文档",
+};
+
+export const dynamic = "force-dynamic";
+
+export default async function DocumentsPage() {
+  const initialData = await listDocuments({ page: 1, pageSize: 20 });
+
   return (
-    <section className="mx-auto max-w-2xl rounded-2xl border border-[var(--border)] bg-white p-8">
-      <p className="mb-2 text-sm font-medium text-blue-700">功能骨架</p>
-      <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-4 leading-7 text-muted-foreground">{description}</p>
-    </section>
+    <div className="mx-auto max-w-6xl">
+      <DocumentsManager
+        initialData={{
+          ...initialData,
+          items: initialData.items.map((document) => ({
+            ...document,
+            createdAt: document.createdAt.toISOString(),
+            updatedAt: document.updatedAt.toISOString(),
+          })),
+        }}
+      />
+    </div>
   );
 }

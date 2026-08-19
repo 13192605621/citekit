@@ -13,3 +13,4 @@ if (!databaseName.endsWith("_test")) {
 }
 
 process.env.LOG_LEVEL ??= "silent";
+process.env.UPLOAD_DIR = "storage/test-uploads";

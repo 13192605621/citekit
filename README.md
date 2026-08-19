@@ -22,6 +22,10 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 5. 打开 `http://localhost:3000`
 6. 健康检查：`http://localhost:3000/api/health`（同时检查 PostgreSQL）
 
+## 模拟语料
+
+`sample-data/company-policies` 提供 6 份虚构的中文公司制度文件，可在 `/documents` 页面一次多选上传。当前本地开发数据库已经导入这些文件，后续阶段会继续用于解析、检索和问答测试。
+
 ## 检查命令
 
 - `pnpm lint`

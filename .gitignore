@@ -19,6 +19,7 @@ LOCAL_CREDENTIALS.md
 # Local uploads and database data
 storage/uploads/*
 !storage/uploads/.gitkeep
+storage/test-uploads/
 
 # Logs
 *.log
