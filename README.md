@@ -27,6 +27,9 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 - `pnpm lint`
 - `pnpm typecheck`
 - `pnpm test`
+- `pnpm test:unit`
+- `pnpm test:integration`
+- `pnpm test:coverage`
 - `pnpm build`
 
 真实数据库密码和模型 API Key 只能保存在被 Git 忽略的 `.env.local` 中。
