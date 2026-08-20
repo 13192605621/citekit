@@ -1,7 +1,9 @@
 import { OpenAIEmbeddings } from "@langchain/openai";
 
-import { getEmbeddingEnvironment, type EmbeddingEnvironment } from "@/server/env";
+import { getDashscopeEmbeddingEnvironment, getEmbeddingRuntimeEnvironment, type EmbeddingRuntimeEnvironment } from "@/server/env";
 import { AppError } from "@/server/errors";
+
+import { LocalHashingEmbeddingProvider } from "./local-provider";
 
 /**
  * 业务层使用的最小 Embedding 契约。
@@ -22,21 +24,31 @@ export interface EmbeddingProvider {
  * LangChain 负责请求格式和并发控制；业务层自己的 service 负责批次重试、
  * 完整性校验与数据库事务，因此这里关闭 LangChain 内建重试以避免重复叠加。
  */
-export function createEmbeddingProvider(environment: EmbeddingEnvironment = getEmbeddingEnvironment()): EmbeddingProvider {
+export function createEmbeddingProvider(
+  environment: EmbeddingRuntimeEnvironment = getEmbeddingRuntimeEnvironment(),
+): EmbeddingProvider {
+  if (environment.EMBEDDING_PROVIDER === "local") {
+    return new LocalHashingEmbeddingProvider({
+      model: environment.EMBEDDING_MODEL,
+      dimensions: environment.EMBEDDING_DIMENSIONS,
+    });
+  }
+
+  const dashscope = getDashscopeEmbeddingEnvironment();
   const embeddings = new OpenAIEmbeddings({
-    apiKey: environment.DASHSCOPE_API_KEY,
-    model: environment.EMBEDDING_MODEL,
-    dimensions: environment.EMBEDDING_DIMENSIONS,
-    batchSize: environment.EMBEDDING_BATCH_SIZE,
-    maxConcurrency: environment.EMBEDDING_MAX_CONCURRENCY,
+    apiKey: dashscope.DASHSCOPE_API_KEY,
+    model: dashscope.EMBEDDING_MODEL,
+    dimensions: dashscope.EMBEDDING_DIMENSIONS,
+    batchSize: dashscope.EMBEDDING_BATCH_SIZE,
+    maxConcurrency: dashscope.EMBEDDING_MAX_CONCURRENCY,
     maxRetries: 0,
-    timeout: environment.EMBEDDING_TIMEOUT_MS,
-    configuration: { baseURL: environment.DASHSCOPE_BASE_URL },
+    timeout: dashscope.EMBEDDING_TIMEOUT_MS,
+    configuration: { baseURL: dashscope.DASHSCOPE_BASE_URL },
   });
 
   return {
-    model: environment.EMBEDDING_MODEL,
-    dimensions: environment.EMBEDDING_DIMENSIONS,
+    model: dashscope.EMBEDDING_MODEL,
+    dimensions: dashscope.EMBEDDING_DIMENSIONS,
     embedQuery: (text) => embeddings.embedQuery(text),
     embedDocuments: (texts) => embeddings.embedDocuments(texts),
   };
@@ -53,7 +65,7 @@ export function getConfiguredEmbeddingProvider(): EmbeddingProvider {
   } catch (error) {
     throw new AppError({
       code: "EMBEDDING_NOT_CONFIGURED",
-      message: "Embedding 尚未配置，请先填写百炼 API Key、Base URL、模型和维度。",
+      message: "Embedding Provider 配置无效；local 无需 API Key，dashscope 需要有效凭据与 Base URL。",
       status: 503,
       cause: error,
     });

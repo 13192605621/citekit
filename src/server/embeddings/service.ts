@@ -2,7 +2,7 @@ import { and, asc, eq, ne } from "drizzle-orm";
 
 import { db } from "@/server/db";
 import { documentChunks, documents } from "@/server/db/schema";
-import { getEmbeddingEnvironment } from "@/server/env";
+import { getEmbeddingRuntimeEnvironment } from "@/server/env";
 import { AppError, normalizeError } from "@/server/errors";
 import { logger } from "@/server/logging";
 
@@ -72,7 +72,7 @@ async function embedBatchWithRetry(
  */
 export async function embedDocument(id: string, options: EmbedDocumentOptions = {}) {
   const provider = options.provider ?? getConfiguredEmbeddingProvider();
-  const environment = options.provider ? undefined : getEmbeddingEnvironment();
+  const environment = options.provider ? undefined : getEmbeddingRuntimeEnvironment();
   const batchSize = options.batchSize ?? environment?.EMBEDDING_BATCH_SIZE ?? 10;
   const maxRetries = options.maxRetries ?? environment?.EMBEDDING_MAX_RETRIES ?? 2;
   const retryBaseDelayMs = options.retryBaseDelayMs ?? 250;
