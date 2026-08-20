@@ -10,7 +10,7 @@
 - 应用层余弦相似度（学习阶段）
 - 后续迁移 pgvector 参数化 SQL
 - Embedding Provider
-- Next.js + React + shadcn/ui
+- Next.js + React + Ant Design
 - Zod
 - Vitest
 

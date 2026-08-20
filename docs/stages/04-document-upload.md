@@ -7,7 +7,7 @@
 ## 使用技术
 
 - Next.js Route Handlers + Server Components
-- React + shadcn/ui
+- React + Ant Design
 - Node.js Crypto / File System API
 - Zod
 - Drizzle ORM

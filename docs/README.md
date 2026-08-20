@@ -8,7 +8,7 @@
 
 - TypeScript + Node.js LTS + pnpm
 - Next.js App Router + React
-- Tailwind CSS + shadcn/ui
+- Ant Design + Ant Design Icons
 - LangChain.js（`@langchain/core` + `@langchain/openai`）
 - PostgreSQL `real[]`（学习阶段）；后续迁移至 pgvector
 - Drizzle ORM + Zod

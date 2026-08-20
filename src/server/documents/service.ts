@@ -1,7 +1,7 @@
 import { and, count, desc, eq } from "drizzle-orm";
 
 import { db } from "@/server/db";
-import { documents } from "@/server/db/schema";
+import { documentChunks, documents } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 
 import {
@@ -103,12 +103,25 @@ export async function getDocument(id: string) {
     throw new AppError({ code: "NOT_FOUND", message: "文档不存在。", status: 404 });
   }
 
-  const content = await readStoredFile(document.storageName);
+  const [content, chunks] = await Promise.all([
+    readStoredFile(document.storageName),
+    db
+      .select({
+        chunkIndex: documentChunks.chunkIndex,
+        content: documentChunks.content,
+        section: documentChunks.section,
+        tokenCount: documentChunks.tokenCount,
+      })
+      .from(documentChunks)
+      .where(eq(documentChunks.documentId, id))
+      .orderBy(documentChunks.chunkIndex),
+  ]);
 
   return {
     ...document,
     preview: content.toString("utf-8").slice(0, 4_000),
     previewTruncated: content.byteLength > 4_000,
+    chunks,
   };
 }
 

@@ -12,6 +12,19 @@
 - Drizzle ORM
 - Vitest
 
+## 阶段状态
+
+已于 2026-08-19 完成：Markdown AST 解析、TXT 段落解析、标题层级继承、列表与代码块保留、token 感知结构分块、章节内重叠、事务化 Chunk 写库、失败状态记录、重新解析、Ant Design 解析操作与 Chunk 详情预览均已实现并通过测试。
+
+## 已实现流程
+
+1. 读取本地上传文件并将文档状态原子更新为 `processing`。
+2. Markdown 使用 unified + remark AST 提取标题、段落、列表、引用和代码块；TXT 按空行识别段落。
+3. 使用 `cl100k_base` tokenizer 统计 token，目标约 550、最大 800、章节内重叠 75 tokens。
+4. 超长内容按句子和 token 边界稳定拆分，不跨章节制造重叠。
+5. 在数据库事务中替换旧 Chunk 并将状态更新为 `ready`；异常时标记为 `failed`。
+6. `POST /api/documents/:id/process` 可首次解析或重新解析，详情接口返回 Chunk 顺序、章节、正文和 token 数。
+
 ## 开发任务
 
 1. 定义 `ParsedDocument`、`ParsedSection` 和 `DocumentChunk` 类型。

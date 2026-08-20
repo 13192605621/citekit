@@ -1,9 +1,37 @@
 "use client";
 
-import { FileText, LoaderCircle, RefreshCw, Search, Trash2, UploadCloud, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import {
+  DeleteOutlined,
+  EyeOutlined,
+  FileTextOutlined,
+  InboxOutlined,
+  ReloadOutlined,
+  ScissorOutlined,
+} from "@ant-design/icons";
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Collapse,
+  Descriptions,
+  Empty,
+  Flex,
+  List,
+  Modal,
+  Pagination,
+  Popconfirm,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+  Upload,
+} from "antd";
+import type { UploadProps } from "antd";
+import { useCallback, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+const { Dragger } = Upload;
+const { Paragraph, Text, Title } = Typography;
 
 type DocumentStatus = "pending" | "processing" | "ready" | "failed";
 
@@ -18,6 +46,19 @@ interface DocumentItem {
   updatedAt: string;
 }
 
+interface DocumentChunk {
+  chunkIndex: number;
+  content: string;
+  section: string | null;
+  tokenCount: number;
+}
+
+interface DocumentDetail extends DocumentItem {
+  preview: string;
+  previewTruncated: boolean;
+  chunks: DocumentChunk[];
+}
+
 interface DocumentPage {
   items: DocumentItem[];
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
@@ -27,20 +68,15 @@ interface DocumentsManagerProps {
   initialData: DocumentPage;
 }
 
-interface DocumentDetail extends DocumentItem {
-  preview: string;
-  previewTruncated: boolean;
-}
-
 interface ApiErrorBody {
   error?: { code?: string; message?: string; requestId?: string };
 }
 
-const statusLabels: Record<DocumentStatus, string> = {
-  pending: "等待解析",
-  processing: "处理中",
-  ready: "可检索",
-  failed: "处理失败",
+const statusConfig: Record<DocumentStatus, { label: string; color: string }> = {
+  pending: { label: "等待解析", color: "gold" },
+  processing: { label: "处理中", color: "processing" },
+  ready: { label: "已完成分块", color: "success" },
+  failed: { label: "处理失败", color: "error" },
 };
 
 function formatBytes(bytes: number): string {
@@ -55,20 +91,18 @@ async function getErrorMessage(response: Response): Promise<string> {
 }
 
 export function DocumentsManager({ initialData }: DocumentsManagerProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const { message } = App.useApp();
   const [documents, setDocuments] = useState<DocumentItem[]>(initialData.items);
-  const [pagination, setPagination] = useState<DocumentPage["pagination"]>(initialData.pagination);
+  const [pagination, setPagination] = useState(initialData.pagination);
   const [loading, setLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadDocuments = useCallback(async (page = 1) => {
     setLoading(true);
     setError(null);
-
     try {
       const response = await fetch(`/api/documents?page=${page}&pageSize=20`, { cache: "no-store" });
       if (!response.ok) throw new Error(await getErrorMessage(response));
@@ -82,40 +116,27 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
     }
   }, []);
 
-  async function uploadFiles(files: FileList | null) {
-    if (!files?.length) return;
+  const uploadFile: UploadProps["customRequest"] = async ({ file, onError, onSuccess }) => {
+    const upload = file as File;
+    const formData = new FormData();
+    formData.set("file", upload);
 
-    setUploading(true);
-    setError(null);
-    setMessage(null);
-    let uploaded = 0;
-    const failures: string[] = [];
-
-    for (const file of Array.from(files)) {
-      const formData = new FormData();
-      formData.set("file", file);
-
-      try {
-        const response = await fetch("/api/documents", { method: "POST", body: formData });
-        if (!response.ok) throw new Error(await getErrorMessage(response));
-        uploaded += 1;
-      } catch (uploadError) {
-        const reason = uploadError instanceof Error ? uploadError.message : "上传失败";
-        failures.push(`${file.name}：${reason}`);
-      }
+    try {
+      const response = await fetch("/api/documents", { method: "POST", body: formData });
+      if (!response.ok) throw new Error(await getErrorMessage(response));
+      onSuccess?.(await response.json());
+      message.success(`${upload.name} 上传成功，已进入等待解析状态。`);
+      await loadDocuments(1);
+    } catch (uploadError) {
+      const reason = uploadError instanceof Error ? uploadError.message : "上传失败";
+      onError?.(uploadError instanceof Error ? uploadError : new Error(reason));
+      message.error(`${upload.name}：${reason}`);
     }
-
-    if (inputRef.current) inputRef.current.value = "";
-    setUploading(false);
-    if (uploaded > 0) setMessage(`成功上传 ${uploaded} 个文档，已进入等待解析状态。`);
-    if (failures.length > 0) setError(failures.join("\n"));
-    await loadDocuments(1);
-  }
+  };
 
   async function openDetail(id: string) {
     setDetailLoading(true);
     setError(null);
-
     try {
       const response = await fetch(`/api/documents/${id}`, { cache: "no-store" });
       if (!response.ok) throw new Error(await getErrorMessage(response));
@@ -128,121 +149,138 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
     }
   }
 
-  async function removeDocument(document: DocumentItem) {
-    if (!window.confirm(`确定删除“${document.originalName}”吗？本地文件也会一并删除。`)) return;
-
+  async function processOne(document: DocumentItem) {
+    setProcessingId(document.id);
     setError(null);
-    setMessage(null);
-    const response = await fetch(`/api/documents/${document.id}`, { method: "DELETE" });
+    try {
+      const response = await fetch(`/api/documents/${document.id}/process`, { method: "POST" });
+      if (!response.ok) throw new Error(await getErrorMessage(response));
+      const body = (await response.json()) as { processing: { chunkCount: number; totalTokens: number } };
+      message.success(`${document.originalName} 已生成 ${body.processing.chunkCount} 个分块，共 ${body.processing.totalTokens} tokens。`);
+      await loadDocuments(pagination.page);
+      if (detail?.id === document.id) await openDetail(document.id);
+    } catch (processError) {
+      setError(processError instanceof Error ? processError.message : "文档解析失败。");
+      await loadDocuments(pagination.page);
+    } finally {
+      setProcessingId(null);
+    }
+  }
 
+  async function removeDocument(document: DocumentItem) {
+    setError(null);
+    const response = await fetch(`/api/documents/${document.id}`, { method: "DELETE" });
     if (!response.ok) {
       setError(await getErrorMessage(response));
       return;
     }
-
     if (detail?.id === document.id) setDetail(null);
-    setMessage(`已删除 ${document.originalName}。`);
+    message.success(`已删除 ${document.originalName}。`);
     await loadDocuments(documents.length === 1 && pagination.page > 1 ? pagination.page - 1 : pagination.page);
   }
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-3xl border bg-card shadow-sm">
-        <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_0.8fr] lg:items-center">
+    <Space direction="vertical" size={24} style={{ width: "100%" }}>
+      <Card bordered={false}>
+        <Flex vertical gap={20}>
           <div>
-            <p className="text-sm font-medium text-blue-700">本地知识库</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">上传你的第一批知识文档</h1>
-            <p className="mt-4 max-w-2xl leading-7 text-muted-foreground">
-              支持 UTF-8 编码的 Markdown 和 TXT，单文件最大 5 MB。文件保存在本机，内容哈希用于防止重复上传。
-            </p>
+            <Text type="secondary">本地知识库</Text>
+            <Title level={1} style={{ margin: "6px 0 8px" }}>上传和处理知识文档</Title>
+            <Paragraph type="secondary" style={{ margin: 0 }}>
+              支持 UTF-8 Markdown/TXT，单文件最大 5 MB。上传后可解析标题、段落、列表和代码块，并生成结构化 Chunk。
+            </Paragraph>
           </div>
+          <Dragger
+            className="document-upload"
+            accept=".md,.txt,text/markdown,text/plain"
+            multiple
+            customRequest={uploadFile}
+            showUploadList={{ showRemoveIcon: false }}
+          >
+            <p className="ant-upload-drag-icon"><InboxOutlined /></p>
+            <p className="ant-upload-text">点击或拖拽文档到这里上传</p>
+            <p className="ant-upload-hint">可一次选择多个 .md / .txt 文件，重复内容会被自动阻止</p>
+          </Dragger>
+        </Flex>
+      </Card>
 
-          <label className="group flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/60 px-6 text-center transition hover:border-blue-400 hover:bg-blue-50">
-            {uploading ? <LoaderCircle className="size-9 animate-spin text-blue-600" /> : <UploadCloud className="size-9 text-blue-600" />}
-            <span className="mt-3 font-medium">{uploading ? "正在逐个上传…" : "选择或拖入文档"}</span>
-            <span className="mt-1 text-sm text-muted-foreground">可一次选择多个 .md / .txt 文件</span>
-            <input
-              ref={inputRef}
-              className="sr-only"
-              type="file"
-              accept=".md,.txt,text/markdown,text/plain"
-              multiple
-              disabled={uploading}
-              onChange={(event) => void uploadFiles(event.target.files)}
+      {error && <Alert type="error" showIcon closable message="操作失败" description={error} onClose={() => setError(null)} />}
+
+      <Card
+        title="已上传文档"
+        extra={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadDocuments(pagination.page)}>刷新</Button>}
+      >
+        <Spin spinning={loading}>
+          {documents.length === 0 ? (
+            <Empty description="知识库还是空的，请先上传文档。" />
+          ) : (
+            <List
+              dataSource={documents}
+              renderItem={(document) => {
+                const status = statusConfig[document.status];
+                return (
+                  <List.Item
+                    className="document-list-item"
+                    actions={[
+                      <Button key="process" type="primary" ghost icon={<ScissorOutlined />} loading={processingId === document.id} disabled={processingId !== null || document.status === "processing"} onClick={() => void processOne(document)}>
+                        {document.status === "ready" ? "重新解析" : "解析分块"}
+                      </Button>,
+                      <Button key="preview" icon={<EyeOutlined />} loading={detailLoading} onClick={() => void openDetail(document.id)}>详情</Button>,
+                      <Popconfirm key="delete" title="删除文档" description="数据库记录、本地文件和分块都会删除，确定继续吗？" okText="删除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => void removeDocument(document)}>
+                        <Button danger icon={<DeleteOutlined />}>删除</Button>
+                      </Popconfirm>,
+                    ]}
+                  >
+                    <List.Item.Meta
+                      avatar={<FileTextOutlined style={{ fontSize: 28, color: "#1677ff" }} />}
+                      title={<Space wrap><Text strong>{document.originalName}</Text><Tag color={status.color}>{status.label}</Tag></Space>}
+                      description={
+                        <Space direction="vertical" size={2}>
+                          <Text type="secondary">{formatBytes(document.sizeBytes)} · {new Date(document.createdAt).toLocaleString("zh-CN")}</Text>
+                          {document.errorMessage && <Text type="danger">{document.errorMessage}</Text>}
+                        </Space>
+                      }
+                    />
+                  </List.Item>
+                );
+              }}
             />
-          </label>
-        </div>
-      </section>
-
-      {message && <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{message}</div>}
-      {error && <div className="whitespace-pre-line rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
-
-      <section className="rounded-3xl border bg-card shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b px-6 py-5">
-          <div>
-            <h2 className="text-xl font-semibold">已上传文档</h2>
-            <p className="mt-1 text-sm text-muted-foreground">共 {pagination.total} 个文档</p>
-          </div>
-          <Button variant="outline" disabled={loading} onClick={() => void loadDocuments(pagination.page)}>
-            <RefreshCw className={loading ? "animate-spin" : ""} />刷新
-          </Button>
-        </div>
-
-        {loading ? (
-          <div className="flex min-h-48 items-center justify-center text-muted-foreground"><LoaderCircle className="mr-2 size-5 animate-spin" />加载文档…</div>
-        ) : documents.length === 0 ? (
-          <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
-            <FileText className="size-10 text-muted-foreground/60" />
-            <p className="mt-4 font-medium">知识库还是空的</p>
-            <p className="mt-1 text-sm text-muted-foreground">可以上传刚生成的模拟语料，马上开始后续解析流程。</p>
-          </div>
-        ) : (
-          <div className="divide-y">
-            {documents.map((document) => (
-              <article key={document.id} className="flex flex-col gap-4 px-6 py-5 transition hover:bg-muted/30 sm:flex-row sm:items-center">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><FileText className="size-5" /></div>
-                  <div className="min-w-0">
-                    <h3 className="truncate font-medium">{document.originalName}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {formatBytes(document.sizeBytes)} · {new Date(document.createdAt).toLocaleString("zh-CN")}
-                    </p>
-                  </div>
-                </div>
-                <span className="w-fit rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">{statusLabels[document.status]}</span>
-                <div className="flex gap-2">
-                  <Button variant="outline" disabled={detailLoading} onClick={() => void openDetail(document.id)}><Search />预览</Button>
-                  <Button variant="destructive" onClick={() => void removeDocument(document)}><Trash2 />删除</Button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
+          )}
+        </Spin>
         {pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between border-t px-6 py-4 text-sm">
-            <span className="text-muted-foreground">第 {pagination.page} / {pagination.totalPages} 页</span>
-            <div className="flex gap-2">
-              <Button variant="outline" disabled={pagination.page <= 1} onClick={() => void loadDocuments(pagination.page - 1)}>上一页</Button>
-              <Button variant="outline" disabled={pagination.page >= pagination.totalPages} onClick={() => void loadDocuments(pagination.page + 1)}>下一页</Button>
-            </div>
-          </div>
+          <Flex justify="end" style={{ marginTop: 20 }}>
+            <Pagination current={pagination.page} pageSize={pagination.pageSize} total={pagination.total} showSizeChanger={false} onChange={(page) => void loadDocuments(page)} />
+          </Flex>
         )}
-      </section>
+      </Card>
 
-      {detail && (
-        <section className="rounded-3xl border bg-card shadow-sm">
-          <div className="flex items-start justify-between gap-4 border-b px-6 py-5">
-            <div>
-              <p className="text-sm font-medium text-blue-700">内容预览</p>
-              <h2 className="mt-1 text-xl font-semibold">{detail.originalName}</h2>
-            </div>
-            <Button size="icon" variant="ghost" aria-label="关闭预览" onClick={() => setDetail(null)}><X /></Button>
-          </div>
-          <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words p-6 font-sans text-sm leading-7 text-foreground">{detail.preview}</pre>
-          {detail.previewTruncated && <p className="border-t px-6 py-3 text-xs text-muted-foreground">这里只显示前 4,000 个字符。</p>}
-        </section>
-      )}
-    </div>
+      <Modal title={detail?.originalName ?? "文档详情"} open={Boolean(detail)} onCancel={() => setDetail(null)} footer={null} width={900} destroyOnHidden>
+        {detail && (
+          <Space direction="vertical" size={20} style={{ width: "100%" }}>
+            <Descriptions size="small" bordered column={{ xs: 1, sm: 3 }}>
+              <Descriptions.Item label="状态"><Tag color={statusConfig[detail.status].color}>{statusConfig[detail.status].label}</Tag></Descriptions.Item>
+              <Descriptions.Item label="文件大小">{formatBytes(detail.sizeBytes)}</Descriptions.Item>
+              <Descriptions.Item label="分块数量">{detail.chunks.length}</Descriptions.Item>
+            </Descriptions>
+            <Card size="small" title="原文预览">
+              <div className="document-preview">{detail.preview}</div>
+              {detail.previewTruncated && <Text type="secondary">这里只显示前 4,000 个字符。</Text>}
+            </Card>
+            {detail.chunks.length > 0 && (
+              <Card size="small" title={`解析分块（${detail.chunks.length}）`}>
+                <Collapse
+                  items={detail.chunks.map((chunk) => ({
+                    key: chunk.chunkIndex,
+                    label: `Chunk ${chunk.chunkIndex + 1} · ${chunk.section ?? "无章节"}`,
+                    extra: <Tag>{chunk.tokenCount} tokens</Tag>,
+                    children: <div className="chunk-content">{chunk.content}</div>,
+                  }))}
+                />
+              </Card>
+            )}
+          </Space>
+        )}
+      </Modal>
+    </Space>
   );
 }
