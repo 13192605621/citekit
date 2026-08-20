@@ -22,9 +22,19 @@ const dashscopeEmbeddingEnvironmentSchema = embeddingRuntimeEnvironmentSchema.ex
   DASHSCOPE_BASE_URL: z.string().url(),
 });
 
+const chatEnvironmentSchema = z.object({
+  CHAT_PROVIDER: z.literal("local").default("local"),
+  CHAT_MODEL: z.string().trim().min(1).default("local-evidence-v1"),
+  CHAT_RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(6),
+  CHAT_RETRIEVAL_THRESHOLD: z.coerce.number().min(-1).max(1).default(0.08),
+  CHAT_CONTEXT_MAX_TOKENS: z.coerce.number().int().min(128).max(16_000).default(3_000),
+  CHAT_STREAM_DELAY_MS: z.coerce.number().int().min(0).max(1_000).default(20),
+});
+
 export type ServerEnvironment = z.infer<typeof serverEnvironmentSchema>;
 export type EmbeddingRuntimeEnvironment = z.infer<typeof embeddingRuntimeEnvironmentSchema>;
 export type DashscopeEmbeddingEnvironment = z.infer<typeof dashscopeEmbeddingEnvironmentSchema>;
+export type ChatEnvironment = z.infer<typeof chatEnvironmentSchema>;
 
 let cachedEnvironment: ServerEnvironment | undefined;
 
@@ -52,5 +62,11 @@ export function getEmbeddingRuntimeEnvironment(): EmbeddingRuntimeEnvironment {
 export function getDashscopeEmbeddingEnvironment(): DashscopeEmbeddingEnvironment {
   const result = dashscopeEmbeddingEnvironmentSchema.safeParse(process.env);
   if (!result.success) throw new Error(`Invalid DashScope embedding environment: ${z.prettifyError(result.error)}`);
+  return result.data;
+}
+
+export function getChatEnvironment(): ChatEnvironment {
+  const result = chatEnvironmentSchema.safeParse(process.env);
+  if (!result.success) throw new Error(`Invalid chat environment: ${z.prettifyError(result.error)}`);
   return result.data;
 }

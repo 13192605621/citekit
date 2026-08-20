@@ -97,6 +97,41 @@ body {
   overflow-wrap: anywhere;
 }
 
+.chat-card .ant-card-body {
+  display: flex;
+  min-height: 620px;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.chat-message-list {
+  min-height: 420px;
+  max-height: 62vh;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.chat-message-user {
+  flex-direction: row-reverse;
+}
+
+.chat-message-card {
+  width: min(820px, calc(100% - 48px));
+  background: #fafafa;
+}
+
+.chat-message-user .chat-message-card {
+  width: auto;
+  max-width: min(720px, calc(100% - 48px));
+  background: #e6f4ff;
+}
+
+.chat-answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+
 @media (max-width: 720px) {
   .app-header {
     height: auto;

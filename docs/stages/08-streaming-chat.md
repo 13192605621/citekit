@@ -14,6 +14,18 @@
 - Drizzle ORM
 - Pino
 
+## 阶段状态
+
+已于 2026-08-20 完成代码与离线验收：Context Builder、Token 预算、稳定 Chunk 来源 ID、本地确定性证据回答器、检索不足拒答、服务端引用过滤与映射、NDJSON 流式 API、客户端停止/重试和引用展开均已实现，不依赖外部服务 API。真实 DeepSeek `ChatOpenAI.stream()` 兼容性、生成质量和供应商错误仍需有效凭据后补充手动验收；会话与消息持久化按阶段 9 统一实现。
+
+## 离线实现说明
+
+- 默认 `CHAT_PROVIDER=local`，从真实召回 Chunk 中抽取相关证据句并增量输出。
+- `/api/chat` 使用 Web `ReadableStream` 返回 `start/delta/citations/done/error` NDJSON 事件。
+- 引用 ID 必须属于本次上下文来源；文件、章节、页码和原文均由服务端映射。
+- 检索为空、低于阈值或上下文为空时不调用 Chat Provider，直接稳定拒答。
+- 文档内 Prompt Injection 只作为不可信证据内容，不参与指令控制。
+
 ## LangChain 实现约束
 
 - 聊天模型实现统一返回 LangChain `BaseChatModel`，当前使用 `ChatOpenAI` 连接 DeepSeek。

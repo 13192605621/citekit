@@ -30,6 +30,10 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 
 阶段 7 提供 `/debug` 页面和 `POST /api/search`，可独立验证向量召回，不调用聊天模型。`sample-data/evaluation/retrieval-cases.json` 包含 22 个中文检索问题；需要先为相关文档生成真实向量。
 
+## 离线流式问答
+
+阶段 8 提供 `/chat` 和 `POST /api/chat`。默认 `CHAT_PROVIDER=local`，使用检索到的真实 Chunk 进行确定性证据回答，通过 NDJSON 流式返回文本与服务端验证引用，无需 DeepSeek 或其他外部 API。真实 DeepSeek 生成质量将在配置有效凭据后补充验收。
+
 ## 模拟语料
 
 `sample-data/company-policies` 提供 6 份虚构的中文公司制度文件，可在 `/documents` 页面一次多选上传。当前本地开发数据库已经导入这些文件，后续阶段会继续用于解析、检索和问答测试。
