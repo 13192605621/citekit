@@ -8,6 +8,13 @@ import { chunkDocument } from "./chunker";
 import { parseDocumentContent } from "./parser";
 import { readStoredFile } from "./storage";
 
+/**
+ * 读取本地原文件，完成解析、结构化分块并替换数据库中的旧 Chunk。
+ *
+ * 状态会先原子切换为 processing，避免同一文档被并发处理。Chunk 替换与
+ * ready 状态更新位于同一事务；重新解析会清空 embeddingModel，因为新 Chunk
+ * 必须重新生成向量。失败时记录安全错误摘要并将文档标记为 failed。
+ */
 export async function processDocument(id: string) {
   const [document] = await db
     .update(documents)
@@ -47,7 +54,7 @@ export async function processDocument(id: string) {
       );
       await transaction
         .update(documents)
-        .set({ status: "ready", errorMessage: null, updatedAt: new Date() })
+        .set({ status: "ready", errorMessage: null, embeddingModel: null, updatedAt: new Date() })
         .where(eq(documents.id, id));
     });
 

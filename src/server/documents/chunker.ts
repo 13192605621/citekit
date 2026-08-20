@@ -20,6 +20,7 @@ export interface PreparedChunk {
   };
 }
 
+/** 使用与 Embedding 模型兼容的 tokenizer 估算文本 token 数。 */
 export function countTokens(content: string): number {
   return encoder.encode(content).length;
 }
@@ -62,6 +63,15 @@ function overlapTail(content: string, overlapTokens: number): string {
   return encoder.decode(tokens.slice(Math.max(0, tokens.length - overlapTokens))).trim();
 }
 
+/**
+ * 将解析后的章节转换为适合向量检索的稳定 Chunk。
+ *
+ * 处理原则：
+ * - 只在同一章节内合并 Block，不跨标题边界制造上下文；
+ * - 超长 Block 优先按句子拆分，仍超限时才按 token 硬拆；
+ * - 相邻 Chunk 保留少量尾部重叠，降低边界信息丢失；
+ * - 每个结果记录章节、token 数和包含的 Block 类型。
+ */
 export function chunkDocument(document: ParsedDocument, options: ChunkingOptions = {}): PreparedChunk[] {
   const targetTokens = options.targetTokens ?? 550;
   const maxTokens = options.maxTokens ?? 800;

@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/server/db";
 import { documentChunks, documents } from "@/server/db/schema";
@@ -23,6 +23,7 @@ export const documentListFields = {
   sizeBytes: documents.sizeBytes,
   status: documents.status,
   errorMessage: documents.errorMessage,
+  embeddingModel: documents.embeddingModel,
   createdAt: documents.createdAt,
   updatedAt: documents.updatedAt,
 };
@@ -111,6 +112,8 @@ export async function getDocument(id: string) {
         content: documentChunks.content,
         section: documentChunks.section,
         tokenCount: documentChunks.tokenCount,
+        embedded: sql<boolean>`${documentChunks.embedding} IS NOT NULL`,
+        embeddingDimensions: sql<number | null>`array_length(${documentChunks.embedding}, 1)`,
       })
       .from(documentChunks)
       .where(eq(documentChunks.documentId, id))

@@ -77,6 +77,13 @@ function ensureContent(content: string): string {
   return normalized;
 }
 
+/**
+ * 将 Markdown AST 转换为按标题路径组织的结构化章节。
+ *
+ * 标题本身作为章节元数据，不重复写入正文；段落、列表、引用和代码块
+ * 会保留为独立 Block，供后续 Chunker 在章节边界内组合。
+ * 空文档或只有标题而没有正文时会抛出 INVALID_DOCUMENT_CONTENT。
+ */
 export function parseMarkdown(content: string): ParsedDocument {
   const normalized = ensureContent(content);
   const tree = unified().use(remarkParse).parse(normalized) as Root;
@@ -107,6 +114,11 @@ export function parseMarkdown(content: string): ParsedDocument {
   return { format: "markdown", sections: parsedSections, characterCount: normalized.length };
 }
 
+/**
+ * 将纯文本按空行拆成段落，并统一换行与多余空白。
+ *
+ * TXT 没有标题结构，因此所有段落归入同一个无标题章节，原始顺序保持不变。
+ */
 export function parseText(content: string): ParsedDocument {
   const normalized = ensureContent(content);
   const blocks = normalized
@@ -122,6 +134,11 @@ export function parseText(content: string): ParsedDocument {
   };
 }
 
+/**
+ * 根据可信 MIME 和文件扩展名选择 Markdown 或 TXT 解析器。
+ *
+ * 这是文件存储层进入解析层的统一入口，调用方无需了解具体解析实现。
+ */
 export function parseDocumentContent(content: string, mimeType: string, originalName: string): ParsedDocument {
   return mimeType === "text/markdown" || originalName.toLowerCase().endsWith(".md")
     ? parseMarkdown(content)

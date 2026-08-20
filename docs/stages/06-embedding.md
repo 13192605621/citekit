@@ -21,6 +21,33 @@
 - 批量上限、超时、重试、维度校验和日志由适配器统一处理。
 - 测试使用确定性的 Fake Embeddings，不调用真实收费接口。
 
+## 阶段状态
+
+已于 2026-08-20 完成代码与离线验收：LangChain `OpenAIEmbeddings` 百炼兼容适配、延迟配置校验、确定性 Fake Provider、批处理、有限重试与指数退避、向量数量/维度/有限数值校验、PostgreSQL `real[]` 事务入库、失败清理、模型记录、向量化 API 和 Ant Design 管理交互均已实现。真实百炼调用需在 `.env.local` 填入有效凭据后手动验收。
+
+## 已实现流程
+
+1. `POST /api/documents/:id/embed` 只处理已经生成 Chunk 的文档。
+2. 业务层依赖统一 `EmbeddingProvider`，真实实现使用 LangChain `OpenAIEmbeddings` 和自定义 `baseURL`。
+3. Chunk 按 `EMBEDDING_BATCH_SIZE` 批量调用，单批失败按指数退避进行有限重试。
+4. 所有批次先在内存中完成并校验数量、维度和数值；全部成功后才在单一数据库事务中写入。
+5. 失败时清空该文档全部 Chunk 的向量与 `embedding_model`，状态标记为 `failed`，不留下可检索半成品。
+6. 重新解析会替换 Chunk 并清空旧模型标记，必须重新生成向量。
+7. 文档页显示模型、已向量化分块数量和每个 Chunk 的向量维度。
+
+## 配置
+
+- `DASHSCOPE_API_KEY`
+- `DASHSCOPE_BASE_URL`
+- `EMBEDDING_MODEL`（默认 `text-embedding-v4`）
+- `EMBEDDING_DIMENSIONS`（默认 `1024`）
+- `EMBEDDING_BATCH_SIZE`（默认 `10`）
+- `EMBEDDING_MAX_CONCURRENCY`（默认 `2`）
+- `EMBEDDING_TIMEOUT_MS`（默认 `30000`）
+- `EMBEDDING_MAX_RETRIES`（默认 `2`）
+
+Embedding 配置只在执行向量化时校验；未配置凭据不会阻止应用、上传、解析和测试启动。
+
 ## 开发任务
 
 1. 定义 `EmbeddingProvider` 接口。

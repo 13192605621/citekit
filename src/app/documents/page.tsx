@@ -18,6 +18,7 @@ export default async function DocumentsPage() {
           ...initialData,
           items: initialData.items.map((document) => ({
             ...document,
+            embeddingModel: document.embeddingModel,
             createdAt: document.createdAt.toISOString(),
             updatedAt: document.updatedAt.toISOString(),
           })),

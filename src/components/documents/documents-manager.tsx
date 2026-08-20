@@ -7,6 +7,7 @@ import {
   InboxOutlined,
   ReloadOutlined,
   ScissorOutlined,
+  ThunderboltOutlined,
 } from "@ant-design/icons";
 import {
   Alert,
@@ -42,6 +43,7 @@ interface DocumentItem {
   sizeBytes: number;
   status: DocumentStatus;
   errorMessage: string | null;
+  embeddingModel: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +53,8 @@ interface DocumentChunk {
   content: string;
   section: string | null;
   tokenCount: number;
+  embedded: boolean;
+  embeddingDimensions: number | null;
 }
 
 interface DocumentDetail extends DocumentItem {
@@ -96,6 +100,7 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
   const [pagination, setPagination] = useState(initialData.pagination);
   const [loading, setLoading] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [embeddingId, setEmbeddingId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,6 +172,28 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
     }
   }
 
+  async function embedOne(document: DocumentItem) {
+    setEmbeddingId(document.id);
+    setError(null);
+    try {
+      const response = await fetch(`/api/documents/${document.id}/embed`, { method: "POST" });
+      if (!response.ok) throw new Error(await getErrorMessage(response));
+      const body = (await response.json()) as {
+        embedding: { chunkCount: number; dimensions: number; model: string; batchCount: number };
+      };
+      message.success(
+        `${document.originalName} 已使用 ${body.embedding.model} 生成 ${body.embedding.chunkCount} 个 ${body.embedding.dimensions} 维向量。`,
+      );
+      await loadDocuments(pagination.page);
+      if (detail?.id === document.id) await openDetail(document.id);
+    } catch (embeddingError) {
+      setError(embeddingError instanceof Error ? embeddingError.message : "文档向量化失败。");
+      await loadDocuments(pagination.page);
+    } finally {
+      setEmbeddingId(null);
+    }
+  }
+
   async function removeDocument(document: DocumentItem) {
     setError(null);
     const response = await fetch(`/api/documents/${document.id}`, { method: "DELETE" });
@@ -187,7 +214,7 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
             <Text type="secondary">本地知识库</Text>
             <Title level={1} style={{ margin: "6px 0 8px" }}>上传和处理知识文档</Title>
             <Paragraph type="secondary" style={{ margin: 0 }}>
-              支持 UTF-8 Markdown/TXT，单文件最大 5 MB。上传后可解析标题、段落、列表和代码块，并生成结构化 Chunk。
+              支持 UTF-8 Markdown/TXT，单文件最大 5 MB。上传后可解析结构化 Chunk，再通过 LangChain 批量生成 Embedding 向量。
             </Paragraph>
           </div>
           <Dragger
@@ -222,8 +249,11 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
                   <List.Item
                     className="document-list-item"
                     actions={[
-                      <Button key="process" type="primary" ghost icon={<ScissorOutlined />} loading={processingId === document.id} disabled={processingId !== null || document.status === "processing"} onClick={() => void processOne(document)}>
+                      <Button key="process" type="primary" ghost icon={<ScissorOutlined />} loading={processingId === document.id} disabled={processingId !== null || embeddingId !== null || document.status === "processing"} onClick={() => void processOne(document)}>
                         {document.status === "ready" ? "重新解析" : "解析分块"}
+                      </Button>,
+                      <Button key="embed" icon={<ThunderboltOutlined />} loading={embeddingId === document.id} disabled={processingId !== null || embeddingId !== null || document.status !== "ready"} onClick={() => void embedOne(document)}>
+                        {document.embeddingModel ? "重建向量" : "生成向量"}
                       </Button>,
                       <Button key="preview" icon={<EyeOutlined />} loading={detailLoading} onClick={() => void openDetail(document.id)}>详情</Button>,
                       <Popconfirm key="delete" title="删除文档" description="数据库记录、本地文件和分块都会删除，确定继续吗？" okText="删除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => void removeDocument(document)}>
@@ -233,7 +263,13 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
                   >
                     <List.Item.Meta
                       avatar={<FileTextOutlined style={{ fontSize: 28, color: "#1677ff" }} />}
-                      title={<Space wrap><Text strong>{document.originalName}</Text><Tag color={status.color}>{status.label}</Tag></Space>}
+                      title={
+                        <Space wrap>
+                          <Text strong>{document.originalName}</Text>
+                          <Tag color={status.color}>{status.label}</Tag>
+                          {document.embeddingModel && <Tag color="purple">已向量化 · {document.embeddingModel}</Tag>}
+                        </Space>
+                      }
                       description={
                         <Space direction="vertical" size={2}>
                           <Text type="secondary">{formatBytes(document.sizeBytes)} · {new Date(document.createdAt).toLocaleString("zh-CN")}</Text>
@@ -261,6 +297,8 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
               <Descriptions.Item label="状态"><Tag color={statusConfig[detail.status].color}>{statusConfig[detail.status].label}</Tag></Descriptions.Item>
               <Descriptions.Item label="文件大小">{formatBytes(detail.sizeBytes)}</Descriptions.Item>
               <Descriptions.Item label="分块数量">{detail.chunks.length}</Descriptions.Item>
+              <Descriptions.Item label="Embedding 模型">{detail.embeddingModel ?? "尚未生成"}</Descriptions.Item>
+              <Descriptions.Item label="已向量化分块">{detail.chunks.filter((chunk) => chunk.embedded).length} / {detail.chunks.length}</Descriptions.Item>
             </Descriptions>
             <Card size="small" title="原文预览">
               <div className="document-preview">{detail.preview}</div>
@@ -272,7 +310,14 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
                   items={detail.chunks.map((chunk) => ({
                     key: chunk.chunkIndex,
                     label: `Chunk ${chunk.chunkIndex + 1} · ${chunk.section ?? "无章节"}`,
-                    extra: <Tag>{chunk.tokenCount} tokens</Tag>,
+                    extra: (
+                      <Space>
+                        <Tag>{chunk.tokenCount} tokens</Tag>
+                        <Tag color={chunk.embedded ? "purple" : "default"}>
+                          {chunk.embedded ? `${chunk.embeddingDimensions} 维向量` : "未向量化"}
+                        </Tag>
+                      </Space>
+                    ),
                     children: <div className="chunk-content">{chunk.content}</div>,
                   }))}
                 />
