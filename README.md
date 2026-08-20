@@ -26,6 +26,10 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 
 阶段 6 已支持通过 LangChain 连接阿里云百炼 OpenAI-compatible Embedding API。填写 `.env.local` 中的 `DASHSCOPE_API_KEY`、`DASHSCOPE_BASE_URL`、`EMBEDDING_MODEL` 和维度后，可在 `/documents` 页面先“解析分块”，再“生成向量”。未配置凭据不会影响应用其他功能或自动测试。
 
+## 检索调试
+
+阶段 7 提供 `/debug` 页面和 `POST /api/search`，可独立验证向量召回，不调用聊天模型。`sample-data/evaluation/retrieval-cases.json` 包含 22 个中文检索问题；需要先为相关文档生成真实向量。
+
 ## 模拟语料
 
 `sample-data/company-policies` 提供 6 份虚构的中文公司制度文件，可在 `/documents` 页面一次多选上传。当前本地开发数据库已经导入这些文件，后续阶段会继续用于解析、检索和问答测试。

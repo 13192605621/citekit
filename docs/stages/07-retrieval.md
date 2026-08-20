@@ -14,6 +14,20 @@
 - Zod
 - Vitest
 
+## 阶段状态
+
+已于 2026-08-20 完成代码与离线验收：Query Embedding、应用层余弦相似度、模型/状态/维度安全过滤、TopK、阈值、文档范围过滤、相邻高重叠去重、`POST /api/search`、Ant Design 检索调试页、22 个中文评测问题和 Recall@K 计算工具均已实现。真实 Recall@5 需在 6 份语料全部使用真实百炼模型完成向量化后运行评测。
+
+## 已实现检索边界
+
+- 只读取 `status=ready`、`embedding_model` 与 Query Provider 相同且 Chunk 向量非空的数据。
+- Query 向量必须与 Provider 配置维度一致，非法数值直接拒绝。
+- 当前从 PostgreSQL 读取 `real[]` 候选并在 Node.js 计算余弦相似度；未来迁移 pgvector 时保持 `searchChunks` 接口不变。
+- 同一文档相邻且正文高度重叠的结果只保留相似度最高项。
+- `/api/search` 对 query、topK、threshold 和 documentIds 进行 Zod 范围限制，不调用聊天模型。
+- `/debug` 展示候选数、结果数、耗时、维度、来源文档、章节、Chunk、token 和相似度。
+- `sample-data/evaluation/retrieval-cases.json` 提供 22 个直接问题、跨文档问题和无答案问题。
+
 ## 开发任务
 
 1. 使用与建库相同的模型生成 Query Embedding。

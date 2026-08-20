@@ -1,25 +1,22 @@
-"use client";
+import { and, eq, isNotNull } from "drizzle-orm";
 
-import { SearchOutlined } from "@ant-design/icons";
-import { Button, Card, Empty, Space, Typography } from "antd";
-import Link from "next/link";
+import { SearchDebug } from "@/components/debug/search-debug";
+import { db } from "@/server/db";
+import { documentChunks, documents } from "@/server/db/schema";
 
-const { Paragraph, Title } = Typography;
+export const metadata = {
+  title: "检索调试 | CiteKit",
+  description: "独立验证知识库向量检索结果",
+};
 
-export default function DebugPage() {
-  return (
-    <Card>
-      <Empty
-        image={<SearchOutlined style={{ fontSize: 56, color: "#1677ff" }} />}
-        description={
-          <Space direction="vertical" size={4}>
-            <Title level={2} style={{ margin: 0 }}>检索调试</Title>
-            <Paragraph type="secondary">向量接入后，这里将展示召回片段、相似度、来源与检索耗时。</Paragraph>
-          </Space>
-        }
-      >
-        <Link href="/documents"><Button type="primary">查看当前文档</Button></Link>
-      </Empty>
-    </Card>
-  );
+export const dynamic = "force-dynamic";
+
+export default async function DebugPage() {
+  const rows = await db
+    .selectDistinct({ id: documents.id, originalName: documents.originalName, embeddingModel: documents.embeddingModel })
+    .from(documents)
+    .innerJoin(documentChunks, eq(documentChunks.documentId, documents.id))
+    .where(and(eq(documents.status, "ready"), isNotNull(documents.embeddingModel), isNotNull(documentChunks.embedding)));
+
+  return <SearchDebug documents={rows} />;
 }
