@@ -13,12 +13,12 @@
 
 ## 阶段状态
 
-已于 2026-08-24 完成评测工程基础：`evals/rag-cases.jsonl` 提供 32 条直接、同义、多文档、无答案和注入问题；`pnpm eval:rag` 使用当前本地知识库运行检索与确定性生成，输出 Recall@K、引用准确率、拒答准确率、关键词命中率、分段延迟和失败归因，并保存机器可读 JSON 报告。若当前模型/维度没有匹配的已向量化 Chunk，命令会明确失败而不会生成误导性 0% 基线。首份本地基线需重新处理知识库后生成；真实百炼/DeepSeek 基线仍需有效凭据后单独运行。
+已于 2026-08-24 完成评测工程并固化首份本地基线：`evals/rag-cases.jsonl` 提供 32 条直接、同义、多文档、无答案和注入问题；`pnpm eval:rag` 输出临时报告，`pnpm eval:baseline` 将版本化报告保存到 `evals/baselines/local-v1.json`。本地 `local-hashing-v1` + `local-evidence-v1` 基线为 Recall@6 96.2%、引用准确率 50.0%、拒答准确率 81.3%、关键词命中率 15.4%。高召回说明混合检索有效，较低的引用和关键词指标反映确定性本地回答器的能力边界，不等同于真实 LLM 效果。
 
 ## 评测输出
 
 - 输入：`evals/rag-cases.jsonl`，每行包含问题、类型、预期文档/章节、关键词和 `answerable`。
-- 输出：`evals/results/latest.json`，包含完整配置、汇总指标和逐条失败类型。
+- 输出：`evals/results/latest.json` 为临时报告，`evals/baselines/local-v1.json` 为已提交基线。
 - 普通测试只验证指标公式与工程稳定性；`pnpm eval:rag` 才读取本地数据库执行完整评测。
 - 第一份可复现基线使用 `local-hashing-v1`、`local-evidence-v1` 和当前 Chunk 参数；切换真实模型后需另存基线并解释变化。
 

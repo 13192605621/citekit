@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { processKnowledgeBase } from "@/server/documents";
+import { enqueueIndexJobs } from "@/server/indexing";
 import { AppError } from "@/server/errors";
 import { apiErrorResponse, createRequestContext } from "@/server/http";
 
@@ -19,8 +19,8 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       throw new AppError({ code: "BAD_REQUEST", message: z.prettifyError(parsed.error), status: 400 });
     }
-    const processing = await processKnowledgeBase(parsed.data);
-    const response = NextResponse.json({ processing, requestId: context.requestId });
+    const jobs = await enqueueIndexJobs(parsed.data.documentIds);
+    const response = NextResponse.json({ jobs, queuedCount: jobs.length, requestId: context.requestId }, { status: 202 });
     response.headers.set("x-request-id", context.requestId);
     return response;
   } catch (error) {

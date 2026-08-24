@@ -24,7 +24,7 @@ describe("streamAnswer", () => {
       requestId: "request-1",
       environment,
       provider,
-      search: async () => ({ query: "", model: "local", dimensions: 1, candidateCount: 0, resultCount: 0, durationMs: 1, results: [] }),
+      search: async () => ({ query: "", model: "local", mode: "hybrid", dimensions: 1, candidateCount: 0, vectorCandidateCount: 0, keywordCandidateCount: 0, resultCount: 0, durationMs: 1, results: [] }),
     })) events.push(event);
 
     expect(streamMock).not.toHaveBeenCalled();
@@ -63,8 +63,11 @@ describe("streamAnswer", () => {
       search: async () => ({
         query: "住宿标准是多少",
         model: "local",
+        mode: "hybrid" as const,
         dimensions: 1,
         candidateCount: 1,
+        vectorCandidateCount: 1,
+        keywordCandidateCount: 1,
         resultCount: 1,
         durationMs: 1,
         results: [{

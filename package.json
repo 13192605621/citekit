@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "concurrently --kill-others --names web,worker --prefix-colors blue,magenta \"pnpm dev\" \"pnpm worker:index\"",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -14,6 +15,9 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "eval:rag": "tsx scripts/evaluate-rag.ts",
+    "eval:baseline": "tsx scripts/evaluate-rag.ts --baseline",
+    "worker:index": "tsx scripts/index-worker.ts",
+    "index:all": "tsx scripts/reindex-all.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
@@ -26,6 +30,7 @@
     "antd": "^6.6.1",
     "drizzle-orm": "^0.45.2",
     "js-tiktoken": "^1.0.21",
+    "mammoth": "^1.12.1",
     "mdast-util-to-string": "^4.0.0",
     "next": "^16.3.1",
     "pino": "^10.3.1",
@@ -34,6 +39,7 @@
     "react-dom": "^19.2.8",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
+    "unpdf": "^1.8.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -42,6 +48,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitest/coverage-v8": "^4.1.10",
+    "concurrently": "^10.0.5",
     "dotenv": "^17.4.2",
     "dotenv-cli": "^11.0.0",
     "drizzle-kit": "^0.31.10",

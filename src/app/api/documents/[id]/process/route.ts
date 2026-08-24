@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { processDocument } from "@/server/documents";
+import { enqueueIndexJob } from "@/server/indexing";
 import { AppError } from "@/server/errors";
 import { apiErrorResponse, createRequestContext, getDurationMs } from "@/server/http";
 import { logger } from "@/server/logging";
@@ -21,20 +21,19 @@ export async function POST(request: Request, routeContext: RouteContext) {
       throw new AppError({ code: "BAD_REQUEST", message: "文档 ID 无效。", status: 400, cause: result.error });
     }
 
-    const processing = await processDocument(result.data);
+    const job = await enqueueIndexJob(result.data);
     logger.info(
       {
         requestId: context.requestId,
-        operation: "documents.process",
+        operation: "indexing.enqueue",
         documentId: result.data,
-        chunkCount: processing.chunkCount,
-        totalTokens: processing.totalTokens,
+        jobId: job.id,
         durationMs: getDurationMs(context),
       },
-      "Document processed",
+      "Document index job enqueued",
     );
 
-    const response = NextResponse.json({ processing, requestId: context.requestId });
+    const response = NextResponse.json({ job, requestId: context.requestId }, { status: 202 });
     response.headers.set("x-request-id", context.requestId);
     return response;
   } catch (error) {

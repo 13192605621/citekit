@@ -5,12 +5,16 @@ import { documentChunks, documents } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { getConfiguredEmbeddingProvider, type EmbeddingProvider } from "@/server/embeddings";
 
+import { keywordScore, reciprocalRankFusion } from "./hybrid";
+
 export interface SearchOptions {
   query: string;
   topK?: number;
   threshold?: number;
   documentIds?: string[];
   provider?: EmbeddingProvider;
+  mode?: "vector" | "keyword" | "hybrid";
+  candidateLimit?: number;
 }
 
 export interface SearchResult {
@@ -23,6 +27,8 @@ export interface SearchResult {
   pageNumber: number | null;
   tokenCount: number;
   similarity: number;
+  keywordScore?: number;
+  rrfScore?: number;
 }
 
 /** 计算两个同维向量的余弦相似度，返回范围约为 -1～1。 */
@@ -77,17 +83,18 @@ export async function searchChunks(options: SearchOptions) {
   const provider = options.provider ?? getConfiguredEmbeddingProvider();
   const topK = options.topK ?? 10;
   const threshold = options.threshold ?? 0;
+  const mode = options.mode ?? "hybrid";
+  const candidateLimit = options.candidateLimit ?? Math.max(topK * 4, 20);
   const startedAt = performance.now();
-  const queryEmbedding = await provider.embedQuery(options.query);
+  const queryEmbedding = mode === "keyword" ? null : await provider.embedQuery(options.query);
 
-  if (queryEmbedding.length !== provider.dimensions || queryEmbedding.some((value) => !Number.isFinite(value))) {
+  if (queryEmbedding && (queryEmbedding.length !== provider.dimensions || queryEmbedding.some((value) => !Number.isFinite(value)))) {
     throw new AppError({ code: "INVALID_EMBEDDING", message: "查询向量无效或维度不正确。", status: 502 });
   }
 
   const conditions = [
     eq(documents.status, "ready"),
-    eq(documents.embeddingModel, provider.model),
-    isNotNull(documentChunks.embedding),
+    ...(mode === "keyword" ? [] : [eq(documents.embeddingModel, provider.model), isNotNull(documentChunks.embedding)]),
   ];
   if (options.documentIds?.length) conditions.push(inArray(documents.id, options.documentIds));
 
@@ -107,22 +114,46 @@ export async function searchChunks(options: SearchOptions) {
     .innerJoin(documents, eq(documentChunks.documentId, documents.id))
     .where(and(...conditions));
 
-  const ranked = candidates
-    .filter((candidate): candidate is typeof candidate & { embedding: number[] } => candidate.embedding !== null)
-    .filter((candidate) => candidate.embedding.length === provider.dimensions)
-    .map(({ embedding, ...candidate }) => ({
-      ...candidate,
-      similarity: cosineSimilarity(queryEmbedding, embedding),
+  const vectorRanked = queryEmbedding
+    ? candidates
+      .filter((candidate): candidate is typeof candidate & { embedding: number[] } => candidate.embedding !== null)
+      .filter((candidate) => candidate.embedding.length === provider.dimensions)
+      .map(({ embedding, ...candidate }) => ({ ...candidate, similarity: cosineSimilarity(queryEmbedding, embedding) }))
+      .filter((result) => result.similarity >= threshold)
+      .sort((left, right) => right.similarity - left.similarity)
+      .slice(0, candidateLimit)
+    : [];
+  const keywordRanked = candidates
+    .map((candidate) => ({
+      chunkId: candidate.chunkId,
+      documentId: candidate.documentId,
+      documentName: candidate.documentName,
+      chunkIndex: candidate.chunkIndex,
+      content: candidate.content,
+      section: candidate.section,
+      pageNumber: candidate.pageNumber,
+      tokenCount: candidate.tokenCount,
+      similarity: 0,
+      keywordScore: keywordScore(options.query, candidate.content, candidate.section),
     }))
-    .filter((result) => result.similarity >= threshold)
-    .sort((left, right) => right.similarity - left.similarity);
+    .filter((result) => result.keywordScore > 0)
+    .sort((left, right) => right.keywordScore - left.keywordScore)
+    .slice(0, candidateLimit);
+  const ranked = mode === "vector"
+    ? vectorRanked
+    : mode === "keyword"
+      ? keywordRanked
+      : reciprocalRankFusion([vectorRanked, keywordRanked]);
 
   const results = deduplicateResults(ranked, topK);
   return {
     query: options.query,
     model: provider.model,
+    mode: mode as "vector" | "keyword" | "hybrid",
     dimensions: provider.dimensions,
     candidateCount: candidates.length,
+    vectorCandidateCount: vectorRanked.length,
+    keywordCandidateCount: keywordRanked.length,
     resultCount: results.length,
     durationMs: Math.round(performance.now() - startedAt),
     results,

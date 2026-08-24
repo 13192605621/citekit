@@ -14,7 +14,23 @@
 - S3 / MinIO
 - Playwright
 
-## 开发任务
+## 阶段状态
+
+已于 2026-08-24 完成 PostgreSQL 队列版第一阶段：上传成功后立即创建幂等索引任务并返回文档与任务 ID；独立 `pnpm worker:index` Worker 使用 `FOR UPDATE SKIP LOCKED` 安全认领任务，依次执行解析、分块和 Embedding；任务记录进度、有限重试、可读错误和 Worker 锁，启动时自动回收超时处理中任务。页面通过任务 API 轮询显示进度，删除文档会先取消未完成任务。
+
+## 当前基础设施选择
+
+- 当前不引入 Redis/BullMQ，使用现有 PostgreSQL 持久化队列，降低本地环境复杂度。
+- `pnpm dev:local` 可同时启动 Web 与 Worker；`pnpm index:all` 可在修改 Embedding 配置后全量重建知识库。
+- Web 与 Worker 复用同一 Schema 和 Service，后续可保持 API 不变替换为 BullMQ。
+- 任务幂等键由文档 ID 和内容哈希组成；处理中重复投递不会重置任务，完成或失败后允许显式重新索引。
+- 由于当前仅面向本地个人使用，S3/MinIO、生产 Docker、GitHub Actions、Playwright、OpenTelemetry、限流和外部任务队列暂缓；需要部署或多人使用时再恢复。
+
+## 本地版收尾状态
+
+阶段 12 的本地必要范围已经完成。下列生产化任务保留为未来清单，不属于当前本地版验收范围。
+
+## 未来生产化任务
 
 1. 引入 Redis 和 BullMQ。
 2. 创建独立 Worker 执行解析、分块和 Embedding。

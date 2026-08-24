@@ -8,17 +8,19 @@ import { AppError } from "@/server/errors";
 export interface ParsedBlock {
   content: string;
   section: string | null;
+  pageNumber?: number;
   kind: "paragraph" | "list" | "code" | "quote";
 }
 
 export interface ParsedSection {
   title: string | null;
   level: number;
+  pageNumber?: number;
   blocks: ParsedBlock[];
 }
 
 export interface ParsedDocument {
-  format: "markdown" | "text";
+  format: "markdown" | "text" | "pdf" | "docx";
   sections: ParsedSection[];
   characterCount: number;
 }
@@ -139,8 +141,18 @@ export function parseText(content: string): ParsedDocument {
  *
  * 这是文件存储层进入解析层的统一入口，调用方无需了解具体解析实现。
  */
-export function parseDocumentContent(content: string, mimeType: string, originalName: string): ParsedDocument {
-  return mimeType === "text/markdown" || originalName.toLowerCase().endsWith(".md")
+export async function parseDocumentContent(bytes: Buffer, mimeType: string, originalName: string): Promise<ParsedDocument> {
+  const normalizedName = originalName.toLowerCase();
+  if (mimeType === "application/pdf" || normalizedName.endsWith(".pdf")) {
+    const { parsePdf } = await import("./pdf-parser");
+    return parsePdf(bytes);
+  }
+  if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || normalizedName.endsWith(".docx")) {
+    const { parseDocx } = await import("./docx-parser");
+    return parseDocx(bytes);
+  }
+  const content = bytes.toString("utf-8");
+  return mimeType === "text/markdown" || normalizedName.endsWith(".md")
     ? parseMarkdown(content)
     : parseText(content);
 }

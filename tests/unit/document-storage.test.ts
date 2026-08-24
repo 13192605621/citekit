@@ -23,12 +23,19 @@ describe("document upload validation", () => {
     expect(upload.contentHash).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it("accepts PDF and DOCX without treating binary bytes as UTF-8", async () => {
+    const pdf = await validateUpload(new File([new Uint8Array([0xff, 0xd8, 0x00])], "policy.pdf", { type: "application/pdf" }));
+    const docx = await validateUpload(new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "policy.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    expect(pdf).toMatchObject({ extension: ".pdf", mimeType: "application/pdf" });
+    expect(docx).toMatchObject({ extension: ".docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  });
+
   it("rejects path traversal filenames", async () => {
     await expectUploadError(new File(["content"], "../secret.md", { type: "text/markdown" }), "BAD_REQUEST");
   });
 
   it("rejects unsupported extensions and MIME types", async () => {
-    await expectUploadError(new File(["content"], "policy.pdf", { type: "application/pdf" }), "UNSUPPORTED_FILE_TYPE");
+    await expectUploadError(new File(["content"], "policy.exe", { type: "application/octet-stream" }), "UNSUPPORTED_FILE_TYPE");
     await expectUploadError(new File(["content"], "policy.md", { type: "application/pdf" }), "UNSUPPORTED_FILE_TYPE");
   });
 

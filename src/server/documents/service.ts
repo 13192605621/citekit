@@ -4,6 +4,8 @@ import { db } from "@/server/db";
 import { documentChunks, documents } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 
+import { cancelDocumentIndexJobs } from "@/server/indexing/queue";
+
 import {
   createStorageName,
   readStoredFile,
@@ -120,10 +122,11 @@ export async function getDocument(id: string) {
       .orderBy(documentChunks.chunkIndex),
   ]);
 
+  const binaryDocument = document.mimeType === "application/pdf" || document.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   return {
     ...document,
-    preview: content.toString("utf-8").slice(0, 4_000),
-    previewTruncated: content.byteLength > 4_000,
+    preview: binaryDocument ? chunks.map((chunk) => chunk.content).join("\n\n").slice(0, 4_000) : content.toString("utf-8").slice(0, 4_000),
+    previewTruncated: binaryDocument ? chunks.reduce((sum, chunk) => sum + chunk.content.length, 0) > 4_000 : content.byteLength > 4_000,
     chunks,
   };
 }
@@ -136,6 +139,7 @@ export async function deleteDocument(id: string): Promise<void> {
   }
 
   const file = await readStoredFile(document.storageName);
+  await cancelDocumentIndexJobs(id);
   await removeStoredFile(document.storageName);
 
   try {

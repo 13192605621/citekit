@@ -22,6 +22,7 @@ import {
   Modal,
   Pagination,
   Popconfirm,
+  Progress,
   Space,
   Spin,
   Tag,
@@ -94,6 +95,18 @@ async function getErrorMessage(response: Response): Promise<string> {
   return body.error?.message ?? "操作失败，请稍后重试。";
 }
 
+async function waitForIndexJob(jobId: string, onProgress?: (progress: number) => void): Promise<{ status: string; errorMessage: string | null }> {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    const response = await fetch(`/api/index-jobs/${jobId}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(await getErrorMessage(response));
+    const body = (await response.json()) as { job: { status: string; progress: number; errorMessage: string | null } };
+    onProgress?.(body.job.progress);
+    if (["completed", "failed", "cancelled"].includes(body.job.status)) return body.job;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error("索引任务等待超时，请稍后刷新查看状态。");
+}
+
 export function DocumentsManager({ initialData }: DocumentsManagerProps) {
   const { message } = App.useApp();
   const [documents, setDocuments] = useState<DocumentItem[]>(initialData.items);
@@ -101,6 +114,7 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
   const [loading, setLoading] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [embeddingId, setEmbeddingId] = useState<string | null>(null);
+  const [jobProgress, setJobProgress] = useState<Record<string, number>>({});
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,8 +143,10 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
     try {
       const response = await fetch("/api/documents", { method: "POST", body: formData });
       if (!response.ok) throw new Error(await getErrorMessage(response));
-      onSuccess?.(await response.json());
-      message.success(`${upload.name} 上传成功，已进入等待解析状态。`);
+      const body = (await response.json()) as { job: { id: string } };
+      onSuccess?.(body);
+      message.success(`${upload.name} 上传成功，已进入异步索引队列。`);
+      void waitForIndexJob(body.job.id).then(() => loadDocuments(1));
       await loadDocuments(1);
     } catch (uploadError) {
       const reason = uploadError instanceof Error ? uploadError.message : "上传失败";
@@ -160,14 +176,18 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
     try {
       const response = await fetch(`/api/documents/${document.id}/process`, { method: "POST" });
       if (!response.ok) throw new Error(await getErrorMessage(response));
-      const body = (await response.json()) as { processing: { chunkCount: number; totalTokens: number } };
-      message.success(`${document.originalName} 已生成 ${body.processing.chunkCount} 个分块，共 ${body.processing.totalTokens} tokens。`);
+      const body = (await response.json()) as { job: { id: string } };
+      message.info(`${document.originalName} 已加入异步索引队列。`);
+      const job = await waitForIndexJob(body.job.id, (progress) => setJobProgress((current) => ({ ...current, [document.id]: progress })));
+      if (job.status !== "completed") throw new Error(job.errorMessage ?? "异步索引任务失败。");
+      message.success(`${document.originalName} 已完成解析、分块和向量化。`);
       await loadDocuments(pagination.page);
       if (detail?.id === document.id) await openDetail(document.id);
     } catch (processError) {
       setError(processError instanceof Error ? processError.message : "文档解析失败。");
       await loadDocuments(pagination.page);
     } finally {
+      setJobProgress((current) => { const next = { ...current }; delete next[document.id]; return next; });
       setProcessingId(null);
     }
   }
@@ -214,19 +234,19 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
             <Text type="secondary">本地知识库</Text>
             <Title level={1} style={{ margin: "6px 0 8px" }}>上传和处理知识文档</Title>
             <Paragraph type="secondary" style={{ margin: 0 }}>
-              支持 UTF-8 Markdown/TXT，单文件最大 5 MB。上传后可解析结构化 Chunk，再通过 LangChain 批量生成 Embedding 向量。
+              支持 UTF-8 Markdown/TXT、文本型 PDF 和 DOCX，单文件最大 5 MB。PDF 引用保留页码，DOCX 保留标题章节；扫描 PDF 暂不支持 OCR。
             </Paragraph>
           </div>
           <Dragger
             className="document-upload"
-            accept=".md,.txt,text/markdown,text/plain"
+            accept=".md,.txt,.pdf,.docx,text/markdown,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             multiple
             customRequest={uploadFile}
             showUploadList={{ showRemoveIcon: false }}
           >
             <p className="ant-upload-drag-icon"><InboxOutlined /></p>
             <p className="ant-upload-text">点击或拖拽文档到这里上传</p>
-            <p className="ant-upload-hint">可一次选择多个 .md / .txt 文件，重复内容会被自动阻止</p>
+            <p className="ant-upload-hint">可一次选择多个 .md / .txt / .pdf / .docx 文件，重复内容会被自动阻止</p>
           </Dragger>
         </Flex>
       </Card>
@@ -274,6 +294,7 @@ export function DocumentsManager({ initialData }: DocumentsManagerProps) {
                         <Space direction="vertical" size={2}>
                           <Text type="secondary">{formatBytes(document.sizeBytes)} · {new Date(document.createdAt).toLocaleString("zh-CN")}</Text>
                           {document.errorMessage && <Text type="danger">{document.errorMessage}</Text>}
+                          {jobProgress[document.id] !== undefined && <Progress percent={jobProgress[document.id]} size="small" status="active" />}
                         </Space>
                       }
                     />

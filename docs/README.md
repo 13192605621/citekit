@@ -2,7 +2,7 @@
 
 > 项目目录：`D:\RAGProj`
 >
-> 项目目标：使用 TypeScript 构建支持文档上传、语义检索、流式问答、来源引用和无答案拒答的知识库系统；稳定后扩展为单 Agent。
+> 项目目标：使用 TypeScript 构建支持文档上传、混合检索、流式问答、来源引用、无答案拒答和离线评测的本地知识库系统。当前本地版已完成；生产化和单 Agent 扩展按需恢复。
 
 ## 技术栈
 
@@ -81,20 +81,20 @@ Route Handler（HTTP、Zod 校验、Response Stream）
 10. [阶段 9：会话、反馈与 MVP 完成](./stages/09-mvp.md)
 11. [阶段 10：RAG 离线评测](./stages/10-evaluation.md)
 12. [阶段 11：PDF、DOCX 与增强检索](./stages/11-enhanced-rag.md)
-13. [阶段 12：异步索引与生产化](./stages/12-production.md)
-14. [阶段 13：升级为单 Agent](./stages/13-agent.md)
+13. [阶段 12：异步索引与生产化（本地必要范围完成，生产项暂缓）](./stages/12-production.md)
+14. [阶段 13：升级为单 Agent（暂缓）](./stages/13-agent.md)
 
 ## MVP 完成定义
 
-- Markdown/TXT 可上传、解析、分块、向量化和检索。
-- 文档状态准确反映处理结果。
-- `/api/search` 能独立返回可解释的结果。
-- 聊天支持流式回答、真实引用和无答案拒答。
-- 删除文档同步清理文件、Chunk 和向量。
-- 至少 30 条评测数据。
-- 有单元测试和数据库集成测试。
+- Markdown/TXT/PDF/DOCX 可上传、解析、分块、异步向量化和混合检索。
+- 文档状态准确反映处理结果，PostgreSQL Worker 支持重试、幂等和中断恢复。
+- `/api/search` 能独立返回向量、关键词或混合检索的可解释结果。
+- 聊天支持流式回答、真实引用、会话持久化、反馈和无答案拒答。
+- 删除文档同步清理文件、Chunk、向量和未完成索引任务。
+- 32 条评测数据及版本化本地基线。
+- 有单元测试、API 测试和数据库集成测试。
 - `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。
-- README 能让新开发者从空环境启动项目。
+- README 能让新开发者从空环境启动 Web 与 Worker。
 
 ## 推荐目录
 

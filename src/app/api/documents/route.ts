@@ -10,6 +10,7 @@ import {
 import { AppError } from "@/server/errors";
 import { apiErrorResponse, createRequestContext, getDurationMs } from "@/server/http";
 import { logger } from "@/server/logging";
+import { enqueueIndexJob } from "@/server/indexing";
 
 export const runtime = "nodejs";
 
@@ -60,12 +61,14 @@ export async function POST(request: Request) {
     }
 
     const document = await createDocument(file);
+    const job = await enqueueIndexJob(document.id);
 
     logger.info(
       {
         requestId: context.requestId,
         operation: "documents.upload",
         documentId: document.id,
+        jobId: job.id,
         durationMs: getDurationMs(context),
         sizeBytes: document.sizeBytes,
       },
@@ -73,7 +76,7 @@ export async function POST(request: Request) {
     );
 
     return withRequestId(
-      NextResponse.json({ document, requestId: context.requestId }, { status: 201 }),
+      NextResponse.json({ document, job, requestId: context.requestId }, { status: 201 }),
       context.requestId,
     );
   } catch (error) {

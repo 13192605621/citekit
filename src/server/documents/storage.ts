@@ -5,14 +5,22 @@ import path from "node:path";
 import { AppError } from "@/server/errors";
 import { getServerEnvironment } from "@/server/env";
 
-const allowedExtensions = new Set([".md", ".txt"]);
-const allowedMimeTypes = new Set(["text/markdown", "text/plain", "application/octet-stream", ""]);
+const allowedExtensions = new Set([".md", ".txt", ".pdf", ".docx"]);
+const textMimeTypes = new Set(["text/markdown", "text/plain", "application/octet-stream", ""]);
+const binaryMimeTypes = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/octet-stream",
+  "",
+]);
+type UploadExtension = ".md" | ".txt" | ".pdf" | ".docx";
+type UploadMimeType = "text/markdown" | "text/plain" | "application/pdf" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 export interface ValidatedUpload {
   originalName: string;
-  extension: ".md" | ".txt";
-  mimeType: "text/markdown" | "text/plain";
+  extension: UploadExtension;
+  mimeType: UploadMimeType;
   sizeBytes: number;
   contentHash: string;
   bytes: Uint8Array;
@@ -40,11 +48,13 @@ export async function validateUpload(file: File): Promise<ValidatedUpload> {
   if (!allowedExtensions.has(extension)) {
     throw new AppError({
       code: "UNSUPPORTED_FILE_TYPE",
-      message: "仅支持 Markdown（.md）和文本（.txt）文件。",
+      message: "仅支持 Markdown（.md）、文本（.txt）、PDF（.pdf）和 Word（.docx）文件。",
       status: 415,
     });
   }
 
+  const isBinary = extension === ".pdf" || extension === ".docx";
+  const allowedMimeTypes = isBinary ? binaryMimeTypes : textMimeTypes;
   if (!allowedMimeTypes.has(file.type.toLowerCase())) {
     throw new AppError({ code: "UNSUPPORTED_FILE_TYPE", message: "文件 MIME 类型不受支持。", status: 415 });
   }
@@ -62,34 +72,43 @@ export async function validateUpload(file: File): Promise<ValidatedUpload> {
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  let content: string;
 
-  try {
-    content = utf8Decoder.decode(bytes);
-  } catch (error) {
-    throw new AppError({
-      code: "INVALID_FILE_ENCODING",
-      message: "文件必须使用 UTF-8 编码。",
-      status: 400,
-      cause: error,
-    });
+  if (!isBinary) {
+    let content: string;
+    try {
+      content = utf8Decoder.decode(bytes);
+    } catch (error) {
+      throw new AppError({
+        code: "INVALID_FILE_ENCODING",
+        message: "文本文件必须使用 UTF-8 编码。",
+        status: 400,
+        cause: error,
+      });
+    }
+    if (!content.trim()) {
+      throw new AppError({ code: "BAD_REQUEST", message: "不能上传仅包含空白的文件。", status: 400 });
+    }
   }
 
-  if (!content.trim()) {
-    throw new AppError({ code: "BAD_REQUEST", message: "不能上传仅包含空白的文件。", status: 400 });
-  }
+  const mimeType: UploadMimeType = extension === ".md"
+    ? "text/markdown"
+    : extension === ".txt"
+      ? "text/plain"
+      : extension === ".pdf"
+        ? "application/pdf"
+        : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
   return {
     originalName,
-    extension: extension as ".md" | ".txt",
-    mimeType: extension === ".md" ? "text/markdown" : "text/plain",
+    extension: extension as UploadExtension,
+    mimeType,
     sizeBytes: bytes.byteLength,
     contentHash: createHash("sha256").update(bytes).digest("hex"),
     bytes,
   };
 }
 
-export function createStorageName(extension: ".md" | ".txt"): string {
+export function createStorageName(extension: UploadExtension): string {
   return `${randomUUID()}${extension}`;
 }
 

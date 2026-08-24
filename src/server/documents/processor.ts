@@ -30,7 +30,7 @@ export async function processDocument(id: string) {
 
   try {
     const file = await readStoredFile(document.storageName);
-    const parsed = parseDocumentContent(file.toString("utf-8"), document.mimeType, document.originalName);
+    const parsed = await parseDocumentContent(file, document.mimeType, document.originalName);
     const chunks = chunkDocument(parsed);
 
     if (chunks.length === 0) {
@@ -45,6 +45,7 @@ export async function processDocument(id: string) {
           chunkIndex,
           content: chunk.content,
           section: chunk.section,
+          pageNumber: typeof chunk.metadata.pageNumber === "number" ? chunk.metadata.pageNumber : null,
           tokenCount: chunk.tokenCount,
           metadata: {
             ...chunk.metadata,

@@ -17,6 +17,7 @@ export interface PreparedChunk {
   metadata: {
     format: ParsedDocument["format"];
     blockKinds: ParsedBlock["kind"][];
+    pageNumber?: number;
   };
 }
 
@@ -94,7 +95,11 @@ export function chunkDocument(document: ParsedDocument, options: ChunkingOptions
         content,
         section: section.title,
         tokenCount: countTokens(content),
-        metadata: { format: document.format, blockKinds: [...new Set(current.map((block) => block.kind))] },
+        metadata: {
+          format: document.format,
+          blockKinds: [...new Set(current.map((block) => block.kind))],
+          ...(section.pageNumber ? { pageNumber: section.pageNumber } : {}),
+        },
       });
       current = [];
     };

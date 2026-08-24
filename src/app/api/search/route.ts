@@ -13,6 +13,7 @@ const searchSchema = z.object({
   topK: z.coerce.number().int().min(1).max(50).default(10),
   threshold: z.coerce.number().min(-1).max(1).default(0),
   documentIds: z.array(z.string().uuid()).max(50).optional(),
+  mode: z.enum(["vector", "keyword", "hybrid"]).default("hybrid"),
 });
 
 export async function POST(request: Request) {
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
     logger.info(
       {
         requestId: context.requestId,
-        operation: "search.vector",
+        operation: "search.hybrid",
+        mode: search.mode,
         model: search.model,
         candidateCount: search.candidateCount,
         resultCount: search.resultCount,
