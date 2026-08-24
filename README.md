@@ -34,6 +34,10 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 
 阶段 8 提供 `/chat` 和 `POST /api/chat`。默认 `CHAT_PROVIDER=local`，使用检索到的真实 Chunk 进行确定性证据回答，通过 NDJSON 流式返回文本与服务端验证引用，无需 DeepSeek 或其他外部 API。真实 DeepSeek 生成质量将在配置有效凭据后补充验收。
 
+## 会话与反馈
+
+阶段 9 将问答保存到 PostgreSQL。`/chat` 支持新建、恢复和删除历史会话；助手回答保存真实引用、模型、Token 估算和延迟，并可提交好评、差评及可选评论。首次启用前需运行 `pnpm db:migrate`。
+
 ## 模拟语料
 
 `sample-data/company-policies` 提供 6 份虚构的中文公司制度文件，可在 `/documents` 页面一次多选上传。当前本地开发数据库已经导入这些文件，后续阶段会继续用于解析、检索和问答测试。

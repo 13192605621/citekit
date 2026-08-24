@@ -13,12 +13,16 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { ChatCitation } from "@/types/chat";
+
 export const documentStatus = pgEnum("document_status", [
   "pending",
   "processing",
   "ready",
   "failed",
 ]);
+export const messageRole = pgEnum("message_role", ["user", "assistant"]);
+export const feedbackRating = pgEnum("feedback_rating", ["up", "down"]);
 
 export const documents = pgTable(
   "documents",
@@ -68,7 +72,62 @@ export const documentChunks = pgTable(
   ],
 );
 
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: text("title").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("conversations_updated_at_idx").on(table.updatedAt)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: messageRole("role").notNull(),
+    content: text("content").notNull(),
+    citations: jsonb("citations").$type<ChatCitation[]>().notNull().default([]),
+    model: text("model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    latencyMs: integer("latency_ms"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("messages_conversation_id_idx").on(table.conversationId),
+    check("messages_input_tokens_nonnegative", sql`${table.inputTokens} IS NULL OR ${table.inputTokens} >= 0`),
+    check("messages_output_tokens_nonnegative", sql`${table.outputTokens} IS NULL OR ${table.outputTokens} >= 0`),
+    check("messages_latency_ms_nonnegative", sql`${table.latencyMs} IS NULL OR ${table.latencyMs} >= 0`),
+  ],
+);
+
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    rating: feedbackRating("rating").notNull(),
+    comment: text("comment"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("feedback_message_id_unique").on(table.messageId)],
+);
+
 export type Document = typeof documents.$inferSelect;
 export type NewDocument = typeof documents.$inferInsert;
 export type DocumentChunk = typeof documentChunks.$inferSelect;
 export type NewDocumentChunk = typeof documentChunks.$inferInsert;
+export type Conversation = typeof conversations.$inferSelect;
+export type NewConversation = typeof conversations.$inferInsert;
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;
+export type Feedback = typeof feedback.$inferSelect;
+export type NewFeedback = typeof feedback.$inferInsert;

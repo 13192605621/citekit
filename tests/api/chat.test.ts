@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { streamAnswerMock, infoMock, errorMock } = vi.hoisted(() => ({
+const { streamAnswerMock, saveChatTurnMock, infoMock, errorMock } = vi.hoisted(() => ({
   streamAnswerMock: vi.fn(),
+  saveChatTurnMock: vi.fn(),
   infoMock: vi.fn(),
   errorMock: vi.fn(),
 }));
 
 vi.mock("@/server/generation", () => ({ streamAnswer: streamAnswerMock }));
+vi.mock("@/server/conversations", () => ({ saveChatTurn: saveChatTurnMock }));
 vi.mock("@/server/logging", () => ({ logger: { info: infoMock, error: errorMock } }));
 
 import { POST } from "@/app/api/chat/route";
@@ -21,6 +23,11 @@ async function* successfulEvents() {
 describe("POST /api/chat", () => {
   beforeEach(() => {
     streamAnswerMock.mockReset();
+    saveChatTurnMock.mockReset();
+    saveChatTurnMock.mockResolvedValue({
+      conversationId: "10000000-0000-4000-8000-000000000001",
+      assistantMessage: { id: "20000000-0000-4000-8000-000000000002" },
+    });
     infoMock.mockReset();
     errorMock.mockReset();
   });

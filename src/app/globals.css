@@ -97,6 +97,34 @@ body {
   overflow-wrap: anywhere;
 }
 
+.chat-workspace-layout {
+  width: 100%;
+}
+
+.conversation-card {
+  width: 280px;
+  flex: 0 0 280px;
+}
+
+.conversation-panel {
+  min-height: 560px;
+}
+
+.conversation-panel .ant-list-item {
+  cursor: pointer;
+  border-radius: 8px;
+  padding-inline: 10px;
+}
+
+.conversation-item-active {
+  background: #e6f4ff;
+}
+
+.chat-card {
+  min-width: 0;
+  flex: 1;
+}
+
 .chat-card .ant-card-body {
   display: flex;
   min-height: 620px;
@@ -155,5 +183,18 @@ body {
 
   .hero-card .ant-card-body {
     padding: 28px;
+  }
+
+  .chat-workspace-layout {
+    flex-direction: column;
+  }
+
+  .conversation-card {
+    width: 100%;
+    flex-basis: auto;
+  }
+
+  .conversation-panel {
+    min-height: auto;
   }
 }

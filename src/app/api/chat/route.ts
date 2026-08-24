@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { AppError } from "@/server/errors";
+import { saveChatTurn } from "@/server/conversations";
+import { AppError, normalizeError } from "@/server/errors";
 import { streamAnswer } from "@/server/generation";
 import { apiErrorResponse, createRequestContext, getDurationMs } from "@/server/http";
 import { logger } from "@/server/logging";
@@ -11,6 +12,7 @@ export const runtime = "nodejs";
 const chatSchema = z.object({
   question: z.string().trim().min(1, "请输入问题。").max(1_000, "问题不能超过 1000 个字符。"),
   documentIds: z.array(z.string().uuid()).max(50).optional(),
+  conversationId: z.string().uuid().optional(),
 });
 
 function encodeEvent(event: ChatStreamEvent): Uint8Array {
@@ -34,11 +36,39 @@ export async function POST(request: Request) {
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
+        let answer = "";
+        let citations: Extract<ChatStreamEvent, { type: "citations" }>["citations"] = [];
         try {
           for await (const event of events) {
             if (request.signal.aborted) break;
-            controller.enqueue(encodeEvent(event));
+            if (event.type === "delta") answer += event.text;
+            if (event.type === "citations") citations = event.citations;
+            if (event.type === "done") {
+              const saved = await saveChatTurn({
+                conversationId: parsed.data.conversationId,
+                question: parsed.data.question,
+                answer,
+                citations,
+                model: event.model,
+                latencyMs: event.durationMs,
+              });
+              controller.enqueue(encodeEvent({
+                ...event,
+                conversationId: saved.conversationId,
+                messageId: saved.assistantMessage.id,
+              }));
+            } else {
+              controller.enqueue(encodeEvent(event));
+            }
           }
+        } catch (error) {
+          const normalized = normalizeError(error);
+          controller.enqueue(encodeEvent({
+            type: "error",
+            code: normalized.code,
+            message: normalized.expose ? normalized.message : "保存回答失败，请稍后重试。",
+            requestId: context.requestId,
+          }));
         } finally {
           controller.close();
           logger.info(
