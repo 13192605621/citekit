@@ -21,8 +21,10 @@ storage/uploads/*
 !storage/uploads/.gitkeep
 storage/test-uploads/
 
-# Logs
+# Logs and generated evaluation reports
 *.log
+evals/results/*
+!evals/results/.gitkeep
 
 # Editors and operating systems
 .vscode/

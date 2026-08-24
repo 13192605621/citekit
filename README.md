@@ -42,6 +42,10 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 
 `sample-data/company-policies` 提供 6 份虚构的中文公司制度文件，可在 `/documents` 页面一次多选上传。当前本地开发数据库已经导入这些文件，后续阶段会继续用于解析、检索和问答测试。
 
+## RAG 离线评测
+
+阶段 10 提供 32 条 JSONL 评测数据与 `pnpm eval:rag`。命令使用当前本地知识库输出 Recall@K、引用准确率、拒答准确率、关键词命中率、检索/生成延迟及失败归因，机器可读报告写入 `evals/results/latest.json`。
+
 ## 检查命令
 
 - `pnpm lint`
@@ -50,6 +54,7 @@ CiteKit 是一个用于学习完整 RAG 流程的本地全栈项目，目标是�
 - `pnpm test:unit`
 - `pnpm test:integration`
 - `pnpm test:coverage`
+- `pnpm eval:rag`
 - `pnpm build`
 
 真实数据库密码和模型 API Key 只能保存在被 Git 忽略的 `.env.local` 中。

@@ -11,6 +11,17 @@
 - PostgreSQL + pgvector
 - JSONL 评测数据
 
+## 阶段状态
+
+已于 2026-08-24 完成评测工程基础：`evals/rag-cases.jsonl` 提供 32 条直接、同义、多文档、无答案和注入问题；`pnpm eval:rag` 使用当前本地知识库运行检索与确定性生成，输出 Recall@K、引用准确率、拒答准确率、关键词命中率、分段延迟和失败归因，并保存机器可读 JSON 报告。若当前模型/维度没有匹配的已向量化 Chunk，命令会明确失败而不会生成误导性 0% 基线。首份本地基线需重新处理知识库后生成；真实百炼/DeepSeek 基线仍需有效凭据后单独运行。
+
+## 评测输出
+
+- 输入：`evals/rag-cases.jsonl`，每行包含问题、类型、预期文档/章节、关键词和 `answerable`。
+- 输出：`evals/results/latest.json`，包含完整配置、汇总指标和逐条失败类型。
+- 普通测试只验证指标公式与工程稳定性；`pnpm eval:rag` 才读取本地数据库执行完整评测。
+- 第一份可复现基线使用 `local-hashing-v1`、`local-evidence-v1` 和当前 Chunk 参数；切换真实模型后需另存基线并解释变化。
+
 ## 开发任务
 
 1. 在 `evals` 创建 JSONL 评测集。
